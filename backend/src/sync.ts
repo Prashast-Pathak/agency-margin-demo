@@ -82,7 +82,10 @@ export function closeAbandonedRuns() {
 }
 
 export function connectedProviders(): string[] {
-  return (db().prepare("SELECT provider FROM oauth_tokens WHERE status IN ('Connected','Error')").all() as { provider: string }[])
+  // Error/expired integrations are intentionally paused. The OAuth refresh or an explicit
+  // reconnect can move them back to Connected; polling them every scheduler tick only creates
+  // noisy failures and can trigger provider rate limits.
+  return (db().prepare("SELECT provider FROM oauth_tokens WHERE status = 'Connected'").all() as { provider: string }[])
     .map((r) => r.provider).filter((p) => getConnector(p));
 }
 

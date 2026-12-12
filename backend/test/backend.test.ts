@@ -118,7 +118,7 @@ const { CONNECTORS } = await import("../src/connectors/index.ts");
 const { HttpError, AuthRevokedError, pageGuard, withDeadline, request } = await import("../src/connectors/http.ts");
 const { tombstoneTimeWindow, tombstoneInvoices, upsertInvoicesCosts, upsertTasks } = await import("../src/ingest.ts");
 const { withLock } = await import("../src/jobs/lock.ts");
-const { syncProvider } = await import("../src/sync.ts");
+const { syncProvider, connectedProviders } = await import("../src/sync.ts");
 
 test("email: concurrent double-submit with one idempotency key sends exactly once", async () => {
   const e = { idempotency_key: "key-abcdef-1", to: "a@b.co", subject: "S", body: "B", approved_by: "owner" };
@@ -165,6 +165,15 @@ test("oauth: a transient 503 on refresh is retried later, never a permanent disc
     assert.equal(await getAccessToken("quickbooks"), "qb-2");
     assert.equal(getTokenRow("quickbooks")!.status, "Connected");
   } finally { restore(); }
+});
+
+test("sync: errored integrations are paused until reconnect", () => {
+  const d = db();
+  d.prepare("INSERT OR REPLACE INTO oauth_tokens (provider, status) VALUES ('harvest', 'Error')").run();
+  assert.equal(connectedProviders().includes("harvest"), false);
+  d.prepare("UPDATE oauth_tokens SET status = 'Connected' WHERE provider = 'harvest'").run();
+  assert.equal(connectedProviders().includes("harvest"), true);
+  d.prepare("DELETE FROM oauth_tokens WHERE provider = 'harvest'").run();
 });
 
 test("ingest: malformed rows are skipped, not allowed to block the batch", () => {

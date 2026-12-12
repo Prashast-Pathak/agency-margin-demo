@@ -373,6 +373,23 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (m === "GET" && path === "/api/dashboard") return send(res, 200, getDashboard(period(u)));
 
+  if (m === "GET" && path === "/api/integrations") {
+    const dashboard = getDashboard(period(u));
+    return send(res, 200, { integrations: dashboard.sync_health.integrations, status: dashboard.sync_health.status });
+  }
+
+  if (m === "GET" && path === "/api/sync/runs") {
+    const rawLimit = Number(u.searchParams.get("limit") ?? 50);
+    const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(rawLimit, 200)) : 50;
+    const provider = u.searchParams.get("provider");
+    const rows = provider
+      ? db().prepare(`SELECT id, source_system, kind, status, records, started_at, last_synced_at, error_message
+          FROM sync_runs WHERE source_system = ? ORDER BY id DESC LIMIT ?`).all(provider, limit)
+      : db().prepare(`SELECT id, source_system, kind, status, records, started_at, last_synced_at, error_message
+          FROM sync_runs ORDER BY id DESC LIMIT ?`).all(limit);
+    return send(res, 200, { runs: rows });
+  }
+
   if (m === "POST" && (match = path.match(/^\/api\/integrations\/([a-z]+)\/reconnect$/))) {
     if (!getConnector(match[1])) throw new HttpErr(404, "Unknown provider");
     try { return send(res, 200, beginReconnect(match[1])); }
