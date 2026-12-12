@@ -7,6 +7,7 @@ import { db, tx, currentPeriod } from "./db.ts";
 import { getDashboard } from "./dashboard.ts";
 import { beginReconnect, completeReconnect } from "./oauth.ts";
 import { syncAll, syncProvider, closeAbandonedRuns } from "./sync.ts";
+import { getDataQuality } from "./quality.ts";
 import { runAggregation, getEffectiveSettings } from "./engine.ts";
 import { generateBrief } from "./brief.ts";
 import { validateApproval, approveAndSend, sweepStuckEmails } from "./email.ts";
@@ -372,6 +373,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   if (bump(`api:${ip}`, 600)) throw new HttpErr(429, "Too many requests");
 
   if (m === "GET" && path === "/api/dashboard") return send(res, 200, getDashboard(period(u)));
+
+  if (m === "GET" && path === "/api/data-quality") return send(res, 200, getDataQuality(period(u)));
 
   if (m === "GET" && path === "/api/integrations") {
     const dashboard = getDashboard(period(u));

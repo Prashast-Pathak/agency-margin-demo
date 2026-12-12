@@ -45,6 +45,9 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | Method | Path | |
 |---|---|---|
 | GET | `/api/dashboard?period=YYYY-MM` | sync health, completeness, 4 KPIs, client table, latest brief |
+| GET | `/api/data-quality?period=YYYY-MM` | counts of unattributed rows, missing cost rates, and source-level issues |
+| GET | `/api/integrations` | provider connection and latest sync health |
+| GET | `/api/sync/runs?limit=50&provider=harvest` | recent sync attempts and errors |
 | POST | `/api/integrations/:provider/reconnect` | returns `{authorize_url}` (Toggl: connects with API token) |
 | GET | `/api/integrations/:provider/callback` | OAuth redirect target (no bearer; state-validated) |
 | POST | `/api/brief/approve-email` | `{to, subject, body, approved_by, client_id?, brief_id?}` → sent via `EMAIL_WEBHOOK_URL` or logged; always audited |
@@ -53,5 +56,15 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | GET | `/api/unattributed` | Needs Tagging bucket |
 | POST | `/api/mappings` | `{source_system, external_ref, client_id}` → re-attributes untagged rows |
 | POST | `/api/webhooks/:provider?secret=WEBHOOK_SECRET` | debounced nudge → idempotent incremental sync |
+
+### How data gets loaded
+
+1. A provider connector fetches records incrementally, with a small overlap so late edits are not missed.
+2. Each row is validated before it reaches SQLite. Invalid dates, IDs, numbers, and empty task names are skipped and counted.
+3. Accepted records are idempotently upserted using `(source_system, external_id)`, so retries and repeated CSV files do not duplicate data.
+4. Client mappings attach source projects/customers to agency clients. Unmatched records remain visible as **Unattributed / Needs Tagging**.
+5. The deterministic engine aggregates only accepted, non-deleted rows. `/api/data-quality` must be checked before treating a period as complete.
+
+For CSV, call `POST /api/import/csv` with `{ "csv": "...", "preview": true }` first. Review `error_rows` and `unmatched_clients`, then repeat without `preview` to commit the cleaned rows.
 
 Mapping refs: time entries match on project id, then `client:<id>`; ClickUp `list:/folder:/space:<id>`; Asana `project:<gid>`; QuickBooks `customer:<id>`; Xero `contact:<id>`.

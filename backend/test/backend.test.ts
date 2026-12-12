@@ -5,7 +5,7 @@ process.env.DISABLE_SCHEDULER = "1";
 const { openDb, setDb, db } = await import("../src/db.ts");
 setDb(openDb(":memory:"));
 const { computeClient, runAggregation } = await import("../src/engine.ts");
-const { upsertTimeEntries, reattributeUntagged } = await import("../src/ingest.ts");
+const { upsertTimeEntries, reattributeUntagged, validTimeEntry } = await import("../src/ingest.ts");
 const { numbersAreGrounded, fillPlaceholders, templateBrief, buildBriefInput } = await import("../src/brief.ts");
 const { createApp } = await import("../src/server.ts");
 
@@ -53,6 +53,13 @@ test("ingest: fallback cost rate used when source has none", () => {
   assert.equal((db().prepare("SELECT hourly_cost_usd FROM time_entries WHERE external_id='t1'").get() as any).hourly_cost_usd, 60);
 });
 
+test("ingest: rejects impossible dates and malformed source names", () => {
+  const base = { source_system: "harvest", external_id: "date-check", hours: 1, billable: true, hourly_cost_usd: 10 };
+  assert.equal(validTimeEntry({ ...base, logged_at: "2026-02-30" }), false);
+  assert.equal(validTimeEntry({ ...base, source_system: "Harvest API" , logged_at: "2026-02-28" }), false);
+  assert.equal(validTimeEntry({ ...base, logged_at: "2026-02-28" }), true);
+});
+
 test("brief: LLM may only reference figures via placeholders; any number of its own is rejected", () => {
   const input = { anomalies: [{ client: "Apex SaaS", net_margin_pct: 21.4, unbilled_overage_usd: 4550, overage_hours: 26 }], portfolio: { net_margin_pct: 34.2 } };
   const ok = "{{anomalies.0.client}} is {{anomalies.0.overage_hours}} over cap; margin {{anomalies.0.net_margin_pct}} with {{anomalies.0.unbilled_overage_usd}} unbilled.";
@@ -87,6 +94,9 @@ test("api: auth, dashboard shape, approve-email validation", async () => {
     const dash = await (await fetch(`${url}/api/dashboard`, { headers: H })).json();
     assert.match((await fetch(`${url}/api/dashboard`, { headers: H })).headers.get("x-request-id") ?? "", /^[0-9a-f-]{36}$/);
     for (const k of ["sync_health", "data_completeness", "kpis", "clients", "brief"]) assert.ok(k in dash, k);
+    const quality = await (await fetch(`${url}/api/data-quality?period=2026-12`, { headers: H })).json();
+    assert.ok(["ready", "needs_review"].includes(quality.status));
+    assert.ok("time" in quality && "invoices" in quality && "sources" in quality);
     assert.equal((await fetch(`${url}/api/dashboard?period=bad`, { headers: H })).status, 400);
     const bad = await fetch(`${url}/api/brief/approve-email`, { method: "POST", headers: H, body: JSON.stringify({ to: "a@b.co, c@d.co", subject: "x", body: "y", approved_by: "me" }) });
     assert.equal(bad.status, 400);

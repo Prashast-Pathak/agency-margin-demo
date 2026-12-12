@@ -54,18 +54,23 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const okId = (v: unknown) => (typeof v === "string" || typeof v === "number") && String(v).length > 0 && String(v).length <= 200;
 const okNum = (v: unknown, max = 1e9) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
+const validDate = (v: unknown) => typeof v === "string" && DATE_RE.test(v) && (() => {
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+})();
+const validSource = (v: unknown) => typeof v === "string" && /^[a-z0-9_-]{1,40}$/.test(v);
 
 /** Row-level validation: a bad upstream record is skipped and counted, never allowed to block the batch. */
 export function validTimeEntry(r: any): boolean {
-  return !!r && okId(r.external_id) && okNum(r.hours, 24 * 31) && typeof r.logged_at === "string" && DATE_RE.test(r.logged_at.slice(0, 10))
+  return !!r && validSource(r.source_system) && okId(r.external_id) && okNum(r.hours, 24 * 31) && validDate(typeof r.logged_at === "string" ? r.logged_at.slice(0, 10) : r.logged_at)
     && (r.hourly_cost_usd == null || okNum(r.hourly_cost_usd, 100_000));
 }
 export function validInvoice(r: any): boolean {
-  return !!r && okId(r.external_id) && typeof r.period_month === "string" && MONTH_RE.test(r.period_month)
+  return !!r && validSource(r.source_system) && okId(r.external_id) && typeof r.period_month === "string" && MONTH_RE.test(r.period_month)
     && Number.isFinite(r.revenue_usd) && Number.isFinite(r.contractor_cost_usd) && Math.abs(r.revenue_usd) < 1e9 && Math.abs(r.contractor_cost_usd) < 1e9;
 }
 export function validTask(r: any): boolean {
-  return !!r && okId(r.external_id) && typeof r.name === "string";
+  return !!r && validSource(r.source_system) && okId(r.external_id) && typeof r.name === "string" && r.name.trim().length > 0;
 }
 
 export function upsertTimeEntries(rows: TimeEntryIn[]): UpsertResult {
