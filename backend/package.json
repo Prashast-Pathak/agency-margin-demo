@@ -11,6 +11,8 @@
     "reconcile": "node --disable-warning=ExperimentalWarning src/jobs/run.ts reconcile",
     "refresh-tokens": "node --disable-warning=ExperimentalWarning src/jobs/run.ts refresh",
     "brief": "node --disable-warning=ExperimentalWarning src/jobs/run.ts brief",
+    "backup": "node --disable-warning=ExperimentalWarning -e \"import('./src/backup.ts').then(({backupNow})=>console.log(JSON.stringify(backupNow())))\"",
+    "restore": "node --disable-warning=ExperimentalWarning src/restore.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
   }
 }

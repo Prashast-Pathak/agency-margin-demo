@@ -10,6 +10,8 @@ npm test
 ```
 Open `http://localhost:8787/?token=<API_TOKEN>` once; the page stores the token and hydrates from the API.
 
+For a client installation, use the platform script in `scripts/` and open the local setup page. The first account is created with `POST /api/auth/setup`; subsequent browser access uses the local login form and a strict session cookie. API_TOKEN remains available for owner-level automation scripts. The service binds to `127.0.0.1` by default; set `BIND_HOST` only when LAN access is deliberately configured.
+
 ## Workspace truthfulness
 
 Every database starts in `live` mode. A live workspace reports unavailable KPIs as unavailable until approved canonical data exists; it never substitutes zeroes or seeded demo values. `npm run seed` is intentionally explicit and switches the database to `demo` mode so the UI can label the numbers as demo data. The dashboard response includes `workspace_mode`, `has_approved_data`, `setup_progress`, and per-KPI `state`, `missing_sources`, and `last_trusted_at` fields.
@@ -69,6 +71,13 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | POST | `/api/brief/generate` | regenerate brief |
 | GET | `/api/unattributed` | Needs Tagging bucket |
 | POST | `/api/mappings` | `{source_system, external_ref, client_id}` → re-attributes untagged rows |
+| POST | `/api/auth/setup` | create the first owner account, once |
+| GET | `/api/auth/status` | public first-run check for whether an owner account exists |
+| POST | `/api/auth/login` | create an HttpOnly browser session and CSRF token |
+| GET | `/api/auth/me` | current local user and role |
+| POST | `/api/auth/logout` | revoke the current session |
+| GET | `/api/backups` | list sealed local backups |
+| POST | `/api/backups` | owner-only “Backup now” |
 | POST | `/api/webhooks/:provider?secret=WEBHOOK_SECRET` | debounced nudge → idempotent incremental sync |
 
 ### How data gets loaded
@@ -86,3 +95,5 @@ Mapping refs: time entries match on project id, then `client:<id>`; ClickUp `lis
 ### Local inbox watcher
 
 Set `INBOX_DIRS=/path/to/client/inbox,/path/to/another/inbox` when MarginBrief runs on the client’s computer. Only CSV files are queued; a stable file is fingerprinted and placed in the durable `intake_jobs` table. The watcher scans on filesystem events and every 60 seconds as a fallback. Jobs read the file, seal the raw evidence, create staging rows, and stop at the review inbox—folder intake never silently promotes data into KPIs.
+
+Backups run daily at 03:10 UTC and can be created with `npm run backup` or the owner-only `POST /api/backups`. Restore is deliberately a separate, explicit operation: `npm run restore -- --backup <file.sqlite.sealed> --confirm` verifies SQLite integrity before replacing the database and restoring the sealed raw store.

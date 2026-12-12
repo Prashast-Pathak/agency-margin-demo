@@ -17,6 +17,8 @@ import { getConnector } from "./connectors/index.ts";
 import { startScheduler } from "./jobs/scheduler.ts";
 import { configuredFolders, startFolderWatcher } from "./watcher.ts";
 import { createDeliverable, listDeliverables, linkTask, updateDeliverable } from "./deliverables.ts";
+import { contextFromRequest, createUser, login, logout, roleAllowed, sessionToken, userCount, type AuthContext, type Role } from "./auth.ts";
+import { backupNow, listBackups } from "./backup.ts";
 import { log } from "./log.ts";
 import { approveRawFile, listReviewItems, recordRawCsv, stageRawCsv, undoRawFile } from "./staging.ts";
 
@@ -38,11 +40,6 @@ const safeEq = (a: string, b: string) => {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
-
-function authorized(req: IncomingMessage): boolean {
-  if (!config.apiToken) return true; // dev mode (warned at startup; refused when NODE_ENV=production)
-  return safeEq(String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, ""), config.apiToken);
-}
 
 // Fixed-window rate limits (in-memory; single-process v1). Separate buckets so that bad-token spam from one
 // client can never throttle authenticated users or verified webhooks.
@@ -344,6 +341,31 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       return send(res, 503, { ok: false, checks: { database: "failed" } });
     }
   }
+  if (m === "GET" && path === "/api/auth/status") return send(res, 200, { needs_setup: userCount() === 0 });
+  if (m === "POST" && path === "/api/auth/setup") {
+    if (userCount() > 0) throw new HttpErr(409, "Owner account already exists");
+    const b = await readJson(req);
+    try { return send(res, 201, { user: createUser(String(b?.username ?? ""), String(b?.password ?? ""), "owner") }); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "POST" && path === "/api/auth/login") {
+    if (bump(`login:${ip}`, 10, 15 * 60_000)) throw new HttpErr(429, "Too many login attempts; try again later");
+    const b = await readJson(req);
+    const result = login(String(b?.username ?? ""), String(b?.password ?? ""));
+    if (!result) { bump(`login:${ip}`, 10, 15 * 60_000); throw new HttpErr(401, "Invalid username or password"); }
+    res.setHeader("set-cookie", `mb_session=${result.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
+    return send(res, 200, { user: result.user, csrf_token: result.csrf_token });
+  }
+  if (m === "POST" && path === "/api/auth/logout") {
+    const token = sessionToken(req); if (token) logout(token);
+    res.setHeader("set-cookie", "mb_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+    return send(res, 200, { ok: true });
+  }
+  if (m === "GET" && path === "/api/auth/me") {
+    const ctx = contextFromRequest(req, config.apiToken);
+    if (!ctx) throw new HttpErr(401, "Unauthorized");
+    return send(res, 200, { user: { user_id: ctx.user_id, username: ctx.username, role: ctx.role }, csrf_token: ctx.csrf_token ?? null });
+  }
   // OAuth callback comes from the provider's redirect: protected by single-use state, not bearer auth.
   if (m === "GET" && (match = path.match(/^\/api\/integrations\/([a-z]+)\/callback$/))) {
     const provider = match[1];
@@ -377,16 +399,22 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (!path.startsWith("/api/")) throw new HttpErr(404, "Not found");
   // Failed-auth throttling only ever applies to requests that fail auth: a valid token is never locked out.
-  if (!authorized(req)) {
+  const auth = contextFromRequest(req, config.apiToken);
+  if (!auth) {
     if (overLimit(`fail:${ip}`, 30)) throw new HttpErr(429, "Too many requests");
     bump(`fail:${ip}`, 30); throw new HttpErr(401, "Unauthorized");
   }
+  if (m !== "GET" && m !== "HEAD" && auth.csrf_token && String(req.headers["x-csrf-token"] ?? "") !== auth.csrf_token) {
+    throw new HttpErr(403, "CSRF token required");
+  }
+  const requireRole = (...roles: Role[]) => { if (!roleAllowed(auth, roles)) throw new HttpErr(403, "Insufficient role"); };
   if (bump(`api:${ip}`, 600)) throw new HttpErr(429, "Too many requests");
 
   if (m === "GET" && path === "/api/dashboard") return send(res, 200, getDashboard(period(u)));
 
   if (m === "GET" && path === "/api/onboarding") return send(res, 200, getOnboarding());
   if (m === "POST" && path === "/api/onboarding") {
+    requireRole("owner", "delivery_lead");
     const b = await readJson(req);
     if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpErr(400, "onboarding object required");
     const actor = typeof (b as any).actor === "string" && (b as any).actor.trim() ? (b as any).actor.trim().slice(0, 100) : "Founder";
@@ -398,25 +426,32 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   if (m === "GET" && path === "/api/intake-jobs") {
     return send(res, 200, { jobs: db().prepare(`SELECT id, kind, path, fingerprint, status, attempts, raw_file_id, error_message, created_at, started_at, finished_at FROM intake_jobs ORDER BY id DESC LIMIT 100`).all() });
   }
+  if (m === "GET" && path === "/api/backups") return send(res, 200, { backups: listBackups().map(({ name }) => ({ name })) });
+  if (m === "POST" && path === "/api/backups") { requireRole("owner"); return send(res, 201, backupNow()); }
   if (m === "GET" && path === "/api/deliverables") return send(res, 200, { deliverables: listDeliverables(u.searchParams.get("client_id") ?? undefined) });
   if (m === "POST" && path === "/api/deliverables") {
+    requireRole("owner", "delivery_lead");
     try { return send(res, 201, { deliverable: createDeliverable(await readJson(req)) }); }
     catch (e) { throw new HttpErr(400, (e as Error).message); }
   }
   if (m === "PATCH" && (match = path.match(/^\/api\/deliverables\/([^/]+)$/))) {
+    requireRole("owner", "delivery_lead");
     try { return send(res, 200, { deliverable: updateDeliverable(decodeURIComponent(match[1]), await readJson(req)) }); }
     catch (e) { throw new HttpErr(400, (e as Error).message); }
   }
   if (m === "POST" && (match = path.match(/^\/api\/deliverables\/([^/]+)\/tasks$/))) {
+    requireRole("owner", "delivery_lead");
     const body = await readJson(req);
     try { return send(res, 200, linkTask(decodeURIComponent(match[1]), Number(body.task_id))); }
     catch (e) { throw new HttpErr(400, (e as Error).message); }
   }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/approve$/))) {
+    requireRole("owner", "finance", "delivery_lead");
     approveRawFile(decodeURIComponent(match[1]), "Founder");
     return send(res, 200, { ok: true });
   }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/undo$/))) {
+    requireRole("owner", "finance");
     undoRawFile(decodeURIComponent(match[1]), "Founder");
     runAggregation();
     return send(res, 200, { ok: true });
@@ -456,16 +491,19 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     catch (e) { throw new HttpErr(400, (e as Error).message); }
   }
   if (m === "POST" && path === "/api/sync") {
+    requireRole("owner", "finance");
     const results = await syncAll("poll");
     runAggregation();
     return send(res, 200, { results });
   }
-  if (m === "POST" && path === "/api/aggregate") return send(res, 200, runAggregation(period(u)).portfolio);
+  if (m === "POST" && path === "/api/aggregate") { requireRole("owner", "finance"); return send(res, 200, runAggregation(period(u)).portfolio); }
   if (m === "POST" && path === "/api/brief/generate") {
+    requireRole("owner", "finance", "delivery_lead");
     runAggregation(period(u));
     return send(res, 200, await generateBrief(period(u)));
   }
   if (m === "POST" && path === "/api/brief/approve-email") {
+    requireRole("owner", "finance", "delivery_lead");
     const input = validateApproval(await readJson(req));
     let r;
     try { r = await approveAndSend(input); }
@@ -473,6 +511,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, r.status === "failed" ? 502 : 200, r);
   }
   if (m === "POST" && path === "/api/import/csv") {
+    requireRole("owner", "finance", "delivery_lead");
     const b = await readJson(req);
     if (!b || typeof b !== "object" || typeof b.csv !== "string") throw new HttpErr(400, "csv string required");
     const preview = b.preview === true;
@@ -545,6 +584,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     });
   }
   if (m === "POST" && (match = path.match(/^\/api\/clients\/([^/]+)\/action$/))) {
+    requireRole("owner", "finance", "delivery_lead");
     const clientId = decodeURIComponent(match[1]);
     const d = db();
     if (!d.prepare("SELECT 1 FROM clients WHERE id = ?").get(clientId)) throw new HttpErr(404, "Client not found");
@@ -572,6 +612,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { ok: true, client_id: clientId, period_month: p, handled_state: handled });
   }
   if (m === "PATCH" && (match = path.match(/^\/api\/clients\/([^/]+)$/))) {
+    requireRole("owner", "finance");
     const clientId = decodeURIComponent(match[1]);
     const d = db();
     const cur = d.prepare("SELECT * FROM clients WHERE id = ?").get(clientId) as any;
@@ -608,6 +649,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { ...eff, loaded_rates, missing_users });
   }
   if (m === "POST" && path === "/api/settings") {
+    requireRole("owner", "finance");
     const d = db();
     const b = await readJson(req);
     const actor = typeof b?.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
@@ -665,6 +707,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       FROM time_entries WHERE client_id IS NULL AND deleted = 0 ORDER BY logged_at DESC LIMIT 500`).all());
   }
   if (m === "POST" && path === "/api/mappings") {
+    requireRole("owner", "finance", "delivery_lead");
     const b = await readJson(req);
     if (!b.source_system || !b.external_ref || !b.client_id) throw new HttpErr(400, "source_system, external_ref, client_id required");
     if (!db().prepare("SELECT 1 FROM clients WHERE id = ?").get(String(b.client_id))) throw new HttpErr(400, "unknown client_id");
@@ -714,7 +757,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const abandoned = closeAbandonedRuns();
   if (abandoned) log.warn("closed abandoned sync runs", { abandoned });
   runAggregation();
-  const server = createApp().listen(config.port, () => log.info("listening", { port: config.port }));
+  const server = createApp().listen(config.port, config.bindHost, () => log.info("listening", { host: config.bindHost, port: config.port }));
   const stopScheduler = process.env.DISABLE_SCHEDULER !== "1" ? startScheduler() : () => {};
   const stopWatcher = startFolderWatcher(configuredFolders());
   // Graceful shutdown: stop taking work, let in-flight requests finish, close the DB cleanly.

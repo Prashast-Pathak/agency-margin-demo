@@ -366,6 +366,23 @@ const MIGRATIONS: [number, string][] = [
        );
        CREATE INDEX IF NOT EXISTS ix_deliverables_client ON deliverables(client_id, due_date);
        ALTER TABLE tasks ADD COLUMN deliverable_id TEXT REFERENCES deliverables(id);`],
+  [12, `CREATE TABLE IF NOT EXISTS users (
+         id TEXT PRIMARY KEY,
+         username TEXT NOT NULL UNIQUE,
+         password_hash TEXT NOT NULL,
+         role TEXT NOT NULL CHECK (role IN ('owner','finance','delivery_lead','viewer')),
+         active INTEGER NOT NULL DEFAULT 1,
+         created_at TEXT NOT NULL DEFAULT (datetime('now'))
+       );
+       CREATE TABLE IF NOT EXISTS sessions (
+         token_hash TEXT PRIMARY KEY,
+         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         csrf_token TEXT NOT NULL,
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         expires_at TEXT NOT NULL,
+         last_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
+       );
+       CREATE INDEX IF NOT EXISTS ix_sessions_expiry ON sessions(expires_at);`],
 ];
 
 function migrate(d: DatabaseSync) {

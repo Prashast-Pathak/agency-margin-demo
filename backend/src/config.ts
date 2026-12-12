@@ -22,8 +22,10 @@ const str = (k: string, d = "") => process.env[k] ?? d;
 export const config = {
   nodeEnv: str("NODE_ENV", "development"),
   port: num("PORT", 8787),
+  bindHost: str("BIND_HOST", "127.0.0.1"),
   dbPath: resolve(ROOT, str("DB_PATH", "./data/agency.db")),
   rawStoreDir: resolve(ROOT, str("RAW_STORE_DIR", "./data/raw")),
+  backupDir: resolve(ROOT, str("BACKUP_DIR", "./data/backups")),
   apiToken: str("API_TOKEN"),
   publicBaseUrl: str("PUBLIC_BASE_URL", "http://localhost:8787"),
   tokenEncKey: str("TOKEN_ENC_KEY"),

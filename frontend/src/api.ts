@@ -19,6 +19,10 @@ function getToken(): string {
   }
 }
 
+function getCsrf(): string {
+  try { return localStorage.getItem('marginbrief_csrf') || ''; } catch { return ''; }
+}
+
 async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> | undefined),
@@ -30,6 +34,8 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (token) {
     headers['authorization'] = `Bearer ${token}`;
   }
+  const csrf = getCsrf();
+  if (csrf && options.method && options.method !== 'GET') headers['x-csrf-token'] = csrf;
   const res = await fetch(url, { ...options, headers });
   const text = await res.text();
   let data: unknown = null;
@@ -46,6 +52,16 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
     throw new Error(msg);
   }
   return data as T;
+}
+
+export async function loginUser(username: string, password: string): Promise<void> {
+  const result = await apiFetch<{ csrf_token: string }>(`/api/auth/login`, { method: 'POST', body: JSON.stringify({ username, password }) });
+  try { localStorage.setItem('marginbrief_csrf', result.csrf_token); } catch { /* session cookie still applies */ }
+}
+
+export function authStatus(): Promise<{ needs_setup: boolean }> { return apiFetch(`/api/auth/status`); }
+export function createOwner(username: string, password: string): Promise<void> {
+  return apiFetch(`/api/auth/setup`, { method: 'POST', body: JSON.stringify({ username, password }) }).then(() => undefined);
 }
 
 export function fetchDashboard(period?: string): Promise<DashboardData> {

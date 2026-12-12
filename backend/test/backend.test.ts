@@ -13,6 +13,8 @@ const { getDashboard } = await import("../src/dashboard.ts");
 const { getOnboarding, updateOnboarding } = await import("../src/onboarding.ts");
 const { recordRawCsv, stageRawCsv, listReviewItems, approveRawFile, undoRawFile } = await import("../src/staging.ts");
 const { createDeliverable, updateDeliverable, listDeliverables } = await import("../src/deliverables.ts");
+const { createUser, login, contextFromRequest } = await import("../src/auth.ts");
+const { backupNow, listBackups } = await import("../src/backup.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -109,6 +111,51 @@ test("deliverables: validates scope and exposes risk from linked client effort",
     assert.equal(updated.status, "done");
     assert.equal(listDeliverables("del-client").length, 1);
   } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("auth: scrypt account creates a session context with a role and rejects bad passwords", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    createUser("owner", "correct horse battery staple", "owner");
+    assert.equal(login("owner", "wrong password"), null);
+    const session = login("owner", "correct horse battery staple");
+    assert.ok(session?.token);
+    assert.equal(session?.user.role, "owner");
+    const req = { headers: { cookie: `mb_session=${session!.token}` } } as any;
+    assert.equal(contextFromRequest(req, "").role, "owner");
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("backup: VACUUM snapshot is sealed and listed without raw business rows in the manifest", () => {
+  const result = backupNow();
+  assert.match(result.database, /\.sqlite\.sealed$/);
+  assert.ok(listBackups().some((item) => item.name === result.database));
+  assert.equal(typeof result.raw_files, "number");
+});
+
+test("api auth: viewer sessions can read but cannot mutate settings and must send CSRF", async () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  const srv = createApp().listen(0);
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  try {
+    createUser("viewer", "correct horse battery staple", "viewer");
+    const session = login("viewer", "correct horse battery staple")!;
+    const cookie = `mb_session=${session.token}`;
+    assert.equal((await fetch(`${url}/api/dashboard`, { headers: { cookie } })).status, 200);
+    assert.equal((await fetch(`${url}/api/settings`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target_margin: 40 }) })).status, 403);
+    assert.equal((await fetch(`${url}/api/settings`, { method: "POST", headers: { cookie, "x-csrf-token": session.csrf_token, "content-type": "application/json" }, body: JSON.stringify({ target_margin: 40 }) })).status, 403);
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
     setDb(existing);
     blank.close();
   }

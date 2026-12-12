@@ -17,7 +17,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { fetchDashboard, fetchReviewItems, postClientAction } from './api';
+import { authStatus, createOwner, fetchDashboard, fetchReviewItems, loginUser, postClientAction } from './api';
 import { ClientDrawer } from './components/ClientDrawer';
 import { TeamCapacityPage } from './components/TeamCapacityPage';
 import { BriefPage, ChangeLogPage, DeliverablesPage, ReportPage, SettingsPage } from './components/WorkspacePages';
@@ -61,6 +61,16 @@ function EmptyWorkspace({ onStart, progress = 0 }: { onStart: () => void; progre
       </div>
     </section>
   );
+}
+
+function LoginModal({ onSuccess }: { onSuccess: () => void }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  useEffect(() => { authStatus().then((s) => setNeedsSetup(s.needs_setup)).catch(() => {}); }, []);
+  return <div className="overlay"><div className="modal-card login-modal" role="dialog" aria-label={needsSetup ? 'Create owner account' : 'Sign in'}><div className="modal-head"><strong>{needsSetup ? 'Create your owner account' : 'Sign in to MarginBrief'}</strong></div><div className="modal-body"><p className="onboarding-description">{needsSetup ? 'This account stays on the client computer and controls workspace access.' : 'Use the workspace account created during installation. Your data remains on this computer.'}</p><form className="onboarding-fields" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setMessage(null); try { if (needsSetup) await createOwner(username, password); await loginUser(username, password); onSuccess(); } catch (err) { setMessage((err as Error).message); } finally { setBusy(false); } }}><label>Username<input className="field-input" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus /></label><label>Password<input className="field-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>{message && <p className="form-error">{message}</p>}<button className="pill-btn primary" type="submit" disabled={busy}>{busy ? 'Working…' : needsSetup ? 'Create account' : 'Sign in'}</button></form></div></div></div>;
 }
 
 function parseHashNav(): NavTab {
@@ -113,6 +123,7 @@ export function App() {
       setReviewItems(review.items);
       setError(null);
     } catch (err) {
+      if ((err as Error).message === 'Unauthorized') setData(null);
       setError((err as Error).message);
     } finally {
       setLoading(false);
@@ -181,6 +192,7 @@ export function App() {
   const setupSteps = useMemo(() => computeSetupSteps(data), [data]);
   const setupDone = data?.setup_progress?.completed ?? setupSteps.filter((s) => s.done).length;
   const isLiveEmpty = data?.workspace_mode === 'live' && !data.has_approved_data;
+  const authRequired = error === 'Unauthorized' && !data;
 
   const periodSubTag = useMemo(() => {
     if (!data?.period_month) return 'Dec 1–10';
@@ -514,7 +526,9 @@ export function App() {
           </div>
         )}
 
-        {activeNav === 'team' ? (
+        {authRequired ? (
+          <section className="empty-workspace" aria-labelledby="auth-required-title"><p className="eyebrow">Protected workspace</p><h1 id="auth-required-title">Sign in to continue.</h1><p>Your workspace data is hidden until a local account is authenticated.</p></section>
+        ) : activeNav === 'team' ? (
           data ? (
             <TeamCapacityPage data={data} metrics={teamMetrics} hideMoney={hideMoney} />
           ) : (
@@ -817,6 +831,8 @@ export function App() {
         onRefresh={loadDashboard}
         onToast={showToast}
       />
+
+      {error === 'Unauthorized' && !data && <LoginModal onSuccess={() => { setError(null); setLoading(true); loadDashboard(); }} />}
 
       {toast && (
         <div className={`toast ${toast.isErr ? 'error' : ''}`} role="status">

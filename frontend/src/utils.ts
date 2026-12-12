@@ -38,6 +38,7 @@ export function formatPersonRole(p: PersonStat): string {
 }
 
 export function formatDataAsOf(data: DashboardData | null): string {
+  if (!data) return 'Sign in required';
   if (data?.workspace_mode === 'live' && !data.has_approved_data) return 'No data yet';
   if (!data?.data_as_of) return 'Data as of Dec 9';
   const dates = [data.data_as_of.csv, data.data_as_of.harvest, data.data_as_of.qbo]

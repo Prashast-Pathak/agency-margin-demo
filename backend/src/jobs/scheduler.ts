@@ -5,6 +5,7 @@ import { generateBrief } from "../brief.ts";
 import { withLock } from "./lock.ts";
 import { log } from "../log.ts";
 import { sweepStuckEmails } from "../email.ts";
+import { backupNow } from "../backup.ts";
 
 type Job = { name: string; due: (d: Date) => boolean; run: () => Promise<unknown> };
 
@@ -17,6 +18,7 @@ export const JOBS: Job[] = [
   { name: "oauth-refresh", due: (d) => (d.getUTCHours() * 60 + d.getUTCMinutes()) % 45 === 0, run: refreshAllTokens },
   { name: "nightly-reconcile", due: (d) => d.getUTCHours() === 2 && d.getUTCMinutes() === 0, run: async () => { await syncAll("reconcile"); await aggregate(); } },
   { name: "weekly-brief", due: (d) => d.getUTCDay() === 1 && d.getUTCHours() === 7 && d.getUTCMinutes() === 5, run: async () => { await aggregate(); return generateBrief(); } },
+  { name: "daily-backup", due: (d) => d.getUTCHours() === 3 && d.getUTCMinutes() === 10, run: async () => backupNow() },
 ];
 
 export function startScheduler() {
