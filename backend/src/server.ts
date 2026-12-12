@@ -25,6 +25,7 @@ import { createAction, listActions, updateAction } from "./actions.ts";
 import { markSourceReceived, matchSourceProfile } from "./sourceProfiles.ts";
 import { supportBundle } from "./support.ts";
 import { importCsvFeed } from "./csvFeeds.ts";
+import { unseal } from "./crypto.ts";
 import { listDataSources, updateDataSource } from "./dataSources.ts";
 
 class HttpErr extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -180,6 +181,7 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
                  VALUES ('time_entry', ?, ?, ?)`)
     : null;
   const mapStmt = d.prepare("INSERT OR REPLACE INTO client_mappings (source_system, external_ref, client_id) VALUES ('csv', ?, ?)");
+  const aliasStmt = d.prepare("INSERT OR IGNORE INTO aliases (kind, raw_value, canonical_id, created_by) VALUES ('client', ?, ?, 'import')");
   const upsertStmt = d.prepare(`
     INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd,
                               source_system, external_id, logged_at, is_tagged, deleted, updated_at, raw_file_id, staging_row_id)
@@ -303,6 +305,7 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
         if (projectId && clientId && clientMap[projectId] === clientId) {
           mapStmt.run(projectId, clientId);
         }
+        if (clientIdRaw && clientId && clientMap[clientIdRaw] === clientId) aliasStmt.run(clientIdRaw, clientId);
         const stagingRowId = stagingRowStmt ? (stagingRowStmt.get(opts.raw_file_id, rowNum) as { id: number } | undefined)?.id ?? null : null;
         const previous = existingEntryForHistory?.get(externalId) as Record<string, unknown> | undefined;
         if (previous) historyStmt!.run(String(previous.id), opts.raw_file_id, JSON.stringify(previous));
@@ -327,6 +330,32 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
 
 function importFingerprint(csv: string): string {
   return createHash("sha256").update(csv.replace(/\r\n?/g, "\n"), "utf8").digest("hex");
+}
+
+function promoteRawFile(rawFileId: string, actor: string) {
+  const raw = db().prepare("SELECT id, feed, stored_path, status FROM raw_files WHERE id = ?").get(rawFileId) as { id: string; feed: string; stored_path: string; status: string } | undefined;
+  if (!raw) throw new HttpErr(404, "Raw file not found");
+  if (raw.status === "held") throw new HttpErr(409, "Structural drift is held; map the new format before approval");
+  if (raw.status === "superseded") throw new HttpErr(409, "Raw file is already superseded");
+  const csv = unseal(readFileSync(raw.stored_path, "utf8"));
+  if (csv == null) throw new HttpErr(500, "Raw file could not be decrypted");
+  const feed = raw.feed === "revenue" || raw.feed === "tasks" ? raw.feed : "time";
+  const result = feed === "time"
+    ? importCsvTimeEntries(csv, { preview: false, raw_file_id: raw.id })
+    : importCsvFeed(csv, feed, { preview: false, raw_file_id: raw.id });
+  approveRawFile(raw.id, actor);
+  reattributeUntagged();
+  const batch = db().prepare("SELECT id FROM import_batches WHERE raw_file_id = ? ORDER BY created_at DESC LIMIT 1").get(raw.id) as { id: string } | undefined;
+  const importId = batch?.id ?? randomUUID();
+  db().prepare(`INSERT OR IGNORE INTO import_batches
+    (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, committed_at, raw_file_id)
+    VALUES (?, ?, ?, ?, 'committed', ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)`).run(
+      importId, feed, null, importFingerprint(csv), result.imported, result.skipped, result.new_count, result.already_imported,
+      JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), actor, raw.id);
+  db().prepare(`UPDATE import_batches SET status = 'committed', imported = ?, skipped = ?, new_count = ?, already_imported = ?, error_rows_json = ?, unmatched_json = ?, actor = ?, committed_at = datetime('now') WHERE id = ?`)
+    .run(result.imported, result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), actor, importId);
+  const portfolio = runAggregation().portfolio;
+  return { import_id: importId, imported: result.imported, skipped: result.skipped, new_count: result.new_count, already_imported: result.already_imported, portfolio };
 }
 
 const FRONTEND = resolve(ROOT, "..", "index.html");
@@ -479,8 +508,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/approve$/))) {
     requireRole("owner", "finance", "delivery_lead");
-    approveRawFile(decodeURIComponent(match[1]), "Founder");
-    return send(res, 200, { ok: true });
+    return send(res, 200, { ok: true, ...promoteRawFile(decodeURIComponent(match[1]), auth.username) });
   }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/undo$/))) {
     requireRole("owner", "finance");
@@ -699,6 +727,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { ok: true, client: d.prepare("SELECT * FROM clients WHERE id = ?").get(clientId) });
   }
   if (m === "GET" && path === "/api/settings") {
+    requireRole("owner", "finance", "delivery_lead", "viewer");
     const d = db();
     const eff = getEffectiveSettings();
     const loaded_rates = d.prepare("SELECT source_system, user_id, hourly_cost_usd FROM user_cost_rates ORDER BY user_id, source_system").all();
@@ -707,7 +736,10 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const [py, pm] = p.split("-").map(Number);
     const end = new Date(Date.UTC(py, pm, 1)).toISOString().slice(0, 10);
     const missing_users = (d.prepare("SELECT DISTINCT COALESCE(user_id, 'unassigned') AS user_id FROM time_entries WHERE deleted = 0 AND logged_at >= ? AND logged_at < ? AND hourly_cost_usd <= 0 AND hours > 0").all(start, end) as { user_id: string }[]).map((r) => r.user_id);
-    return send(res, 200, { ...eff, loaded_rates, missing_users });
+    // Delivery leads and viewers can see operating guardrails, but never salary-derived cost rates.
+    return send(res, 200, auth.role === "delivery_lead" || auth.role === "viewer"
+      ? { target_margin: eff.target_margin, watch_threshold: eff.watch_threshold, default_overage_rate: eff.default_overage_rate }
+      : { ...eff, loaded_rates, missing_users });
   }
   if (m === "POST" && path === "/api/settings") {
     requireRole("owner", "finance");

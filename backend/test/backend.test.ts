@@ -528,6 +528,19 @@ test("api: named source header drift is held while approved data remains untouch
   } finally { srv.close(); }
 });
 
+test("api: approving a review item promotes its sealed raw file", async () => {
+  const csv = "project_id,user_id,hours,billable,hourly_cost_usd,logged_at,client_id\nreview-project,reviewer,2,true,50,2026-12-01,feed-client";
+  const raw = recordRawCsv(csv, "review-promote.csv", "tester");
+  stageRawCsv(raw.id, csv);
+  const srv = createApp().listen(0);
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  try {
+    const response = await fetch(`${url}/api/raw-files/${raw.id}/approve`, { method: "POST", headers: { authorization: "Bearer test-token", "x-csrf-token": "" } });
+    assert.equal(response.status, 200);
+    assert.equal((db().prepare("SELECT COUNT(*) AS n FROM time_entries WHERE external_id LIKE 'csv:%' AND raw_file_id = ? AND deleted = 0").get(raw.id) as any).n, 1);
+  } finally { srv.close(); }
+});
+
 test("engine: forward-looking pace (80% on Day 9 -> Over-Scope), fixed_fee, and tm", () => {
   const paceRetainer = computeClient(
     { retainer_usd: 50000, hours_cap: 100, hours_used: 80, labor_cost_usd: 20000, contractor_cost_usd: 0, overage_rate_usd: 175, billing_model: "retainer" },

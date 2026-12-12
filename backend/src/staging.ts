@@ -24,7 +24,7 @@ export function recordRawCsv(csv: string, originalName: string | null, actor: st
     d.prepare(`INSERT INTO raw_files (id, sha256, feed, original_name, size, stored_path, status, actor)
       VALUES (?, ?, ?, ?, ?, ?, 'received', ?)`).run(id, sha256, feed, originalName, Buffer.byteLength(csv, "utf8"), storedPath, actor);
     d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('raw_file', ?, 'received', ?, ?)")
-      .run(id, actor, JSON.stringify({ sha256, size: Buffer.byteLength(csv, "utf8"), feed: "csv" }));
+      .run(id, actor, JSON.stringify({ sha256, size: Buffer.byteLength(csv, "utf8"), feed }));
   });
   return { id, sha256, duplicate: false, status: "received" };
 }
@@ -40,9 +40,12 @@ export function stageRawCsv(rawFileId: string, csv: string, reviewReason = "CSV 
     for (let i = 1; i < lines.length; i++) {
       const rowNo = i + 1;
       const original = JSON.stringify({ csv_line: lines[i] });
-      insert.run(rawFileId, rowNo, original, JSON.stringify({}), null, 0, JSON.stringify([reviewReason]));
+      const normalized = JSON.stringify({ csv_line: lines[i].trim() });
+      insert.run(rawFileId, rowNo, original, normalized, null, 0, JSON.stringify([reviewReason]));
       const row = d.prepare("SELECT id FROM staging_rows WHERE raw_file_id = ? AND row_no = ?").get(rawFileId, rowNo) as { id: number };
       rowIds.push(row.id);
+      d.prepare("INSERT INTO transformations (staging_row_id, field, original, normalized, rule, confidence) VALUES (?, 'csv_line', ?, ?, 'trim', 1)")
+        .run(row.id, lines[i], lines[i].trim());
     }
     const item = d.prepare(`INSERT INTO review_items (kind, staging_row_ids_json, question, options_json)
       VALUES ('csv_import', ?, ?, '[]')`).run(JSON.stringify(rowIds), `${reviewReason}. Review validation results and approve the exact file to promote it.`);

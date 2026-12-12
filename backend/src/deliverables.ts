@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, tx } from "./db.ts";
+import { config } from "./config.ts";
 
 const isoDate = (value: unknown): string | null => {
   if (value == null || value === "") return null;
@@ -15,8 +16,20 @@ function decorate(row: any) {
   const scope = row.scope_hours == null ? null : Number(row.scope_hours);
   const remaining = scope == null ? null : Math.round((scope - used) * 100) / 100;
   const overdue = Boolean(row.due_date && row.status !== "done" && row.status !== "cancelled" && row.due_date < new Date().toISOString().slice(0, 10));
-  const risk = row.status === "blocked" || overdue || (remaining != null && remaining < 0) ? "at_risk" : row.status;
-  return { ...row, hours_used: Math.round(used * 100) / 100, hours_remaining: remaining, overdue, risk };
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const trailingStart = new Date(today.getTime() - 14 * 864e5).toISOString().slice(0, 10);
+  const trailing = Number((db().prepare(`SELECT COALESCE(SUM(te.hours), 0) AS hours FROM time_entries te
+    JOIN tasks t ON t.id = te.task_id AND t.deliverable_id = ?
+    WHERE te.client_id = ? AND te.deleted = 0 AND te.superseded = 0 AND te.logged_at >= ? AND te.logged_at <= ?`).get(row.id, row.client_id, trailingStart, today.toISOString().slice(0, 10)) as any).hours || 0);
+  const due = row.due_date ? new Date(`${row.due_date}T00:00:00Z`) : null;
+  const daysRemaining = due ? Math.max(0, Math.ceil((due.getTime() - today.getTime()) / 864e5)) : null;
+  const pace = trailing / 14;
+  const projected = scope == null || daysRemaining == null ? null : Math.round((used + pace * daysRemaining) * 100) / 100;
+  const marginImpact = projected == null || scope == null ? 0 : Math.round(Math.max(0, projected - scope) * config.defaultOverageRateUsd * 100) / 100;
+  const risk = row.status === "blocked" || overdue || (projected != null && projected > scope) || (remaining != null && remaining < 0) ? "at_risk" : row.status;
+  const riskLevel = risk === "at_risk" ? "high" : projected != null && scope != null && projected >= scope * 0.9 ? "medium" : "low";
+  const riskReason = row.status === "blocked" ? "Deliverable is blocked." : overdue ? "Due date has passed before completion." : projected != null && scope != null && projected > scope ? `At the trailing pace, this deliverable is projected ${Math.round(projected - scope)} hours over scope.` : null;
+  return { ...row, hours_used: Math.round(used * 100) / 100, hours_remaining: remaining, trailing_14d_hours: Math.round(trailing * 100) / 100, projected_hours: projected, margin_impact_usd: marginImpact, risk_level: riskLevel, risk_reason: riskReason, overdue, risk };
 }
 
 export function listDeliverables(clientId?: string) {

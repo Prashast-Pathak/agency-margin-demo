@@ -328,6 +328,10 @@ export interface Deliverable {
   hours_remaining?: number | null;
   overdue: boolean;
   risk: string;
+  projected_hours?: number | null;
+  margin_impact_usd?: number;
+  risk_level?: string;
+  risk_reason?: string | null;
 }
 
 export type ActionKind = 'change_order' | 'email' | 'reassign' | 'reduce_scope' | 'absorb' | 'snooze' | 'resolve';
