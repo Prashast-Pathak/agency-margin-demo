@@ -2,12 +2,13 @@ import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher 
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "./db.ts";
 import { recordRawCsv, stageRawCsv } from "./staging.ts";
+import { xlsxToCsv } from "./xlsx.ts";
 import { log } from "./log.ts";
 
-const csvPath = (path: string) => /\.csv$/i.test(path);
+const allowedPath = (path: string) => /\.(csv|xlsx)$/i.test(path);
 
 export function enqueueFile(path: string): number | null {
-  if (!existsSync(path) || !csvPath(path)) return null;
+  if (!existsSync(path) || !allowedPath(path)) return null;
   const stat = statSync(path);
   if (!stat.isFile() || stat.size > 10_000_000) return null;
   const fingerprint = createHash("sha256").update(`${path}\0${stat.size}\0${stat.mtimeMs}`).digest("hex");
@@ -19,7 +20,7 @@ export function enqueueFile(path: string): number | null {
 
 export function scanFolder(path: string): number {
   if (!existsSync(path)) return 0;
-  const files = readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isFile() && csvPath(entry.name));
+  const files = readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isFile() && allowedPath(entry.name));
   let queued = 0;
   for (const entry of files) if (enqueueFile(`${path}/${entry.name}`)) queued++;
   db().prepare(`INSERT INTO watch_folders (path, enabled, last_scan_at) VALUES (?, 1, datetime('now'))
@@ -40,8 +41,10 @@ export function runIntakeJobs(limit = 5): { succeeded: number; failed: number } 
         d.prepare("UPDATE intake_jobs SET status = 'queued', attempts = attempts - 1, error_message = 'File changed while being written', finished_at = NULL, locked_by = NULL, locked_until = NULL WHERE id = ?").run(job.id);
         continue;
       }
-      const csv = readFileSync(job.path, "utf8");
-      const raw = recordRawCsv(csv, job.path.split("/").pop() ?? null, "folder-watcher");
+      const originalName = job.path.split("/").pop() ?? null;
+      const csv = /\.xlsx$/i.test(job.path) ? xlsxToCsv(readFileSync(job.path)) : readFileSync(job.path, "utf8");
+      if (csv.split(/\r?\n/).filter(Boolean).length > 2001) throw new Error("File exceeds the 2,000 row limit");
+      const raw = recordRawCsv(csv, originalName, "folder-watcher");
       if (!raw.duplicate) stageRawCsv(raw.id, csv, "Folder intake requires review before approval");
       d.prepare("UPDATE intake_jobs SET status = 'succeeded', raw_file_id = ?, finished_at = datetime('now'), next_run_at = NULL, locked_by = NULL, locked_until = NULL WHERE id = ?").run(raw.id, job.id);
       succeeded++;

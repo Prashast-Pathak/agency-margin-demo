@@ -18,6 +18,8 @@ const { backupNow, listBackups } = await import("../src/backup.ts");
 const { restoreBackup } = await import("../src/restore.ts");
 const { createAction, listActions, updateAction } = await import("../src/actions.ts");
 const { importCsvFeed } = await import("../src/csvFeeds.ts");
+const { xlsxToCsv } = await import("../src/xlsx.ts");
+const { deflateRawSync } = await import("node:zlib");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -159,6 +161,13 @@ test("csv feeds: revenue and task files use the same validated promotion path", 
   assert.equal(tasks.imported, 1);
   assert.equal((d.prepare("SELECT revenue_usd FROM invoices_costs WHERE external_id = 'inv-1'").get() as any).revenue_usd, 1250.5);
   assert.equal((d.prepare("SELECT name FROM tasks WHERE external_id = 'task-1'").get() as any).name, "Launch");
+});
+
+test("xlsx intake: reads values without executing macros", () => {
+  const local = (name: string, text: string) => { const body = deflateRawSync(Buffer.from(text)); const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(8, 8); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(Buffer.byteLength(text), 22); h.writeUInt16LE(Buffer.byteLength(name), 26); return Buffer.concat([h, Buffer.from(name), body]); };
+  const xlsx = Buffer.concat([local("xl/sharedStrings.xml", "<sst><si><t>Client</t></si><si><t>Hours</t></si><si><t>Apex</t></si></sst>"), local("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4</v></c></row></sheetData></worksheet>')]);
+  assert.equal(xlsxToCsv(xlsx), "Client,Hours\nApex,4");
+  assert.throws(() => xlsxToCsv(Buffer.concat([local("vbaProject.bin", "macro"), local("xl/worksheets/sheet1.xml", "<worksheet/>\n")])), /Macros are not allowed/);
 });
 
 test("auth: scrypt account creates a session context with a role and rejects bad passwords", () => {

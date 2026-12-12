@@ -213,9 +213,7 @@ export function App() {
   const completenessPct = data?.data_completeness?.pct ?? 100;
   const staleDays = getStaleDays(data);
   const missingRatesCount = data?.missing_cost_rates_count ?? 0;
-  const showAlertStrip = Boolean(
-    data && (completenessPct < 97 || staleDays > 3 || missingRatesCount > 0 || reviewItems.length > 0),
-  );
+  const showAlertStrip = Boolean(data);
 
   // Calc Breakdown openers
   const openRevenueCalc = () => {
@@ -491,7 +489,7 @@ export function App() {
             <div className="alert-strip-left">
               <AlertTriangle size={16} color="var(--amber)" />
               <span className="num">
-                {reviewItems.length > 0 && `${reviewItems.length} import review item${reviewItems.length === 1 ? '' : 's'} need approval. `}
+                {reviewItems.length > 0 ? `${reviewItems.length} import review item${reviewItems.length === 1 ? '' : 's'} need approval. ` : !data?.has_approved_data ? 'Data status: Awaiting approved data. ' : 'Data status: Current. '}
                 {completenessPct < 97 &&
                   `Data completeness is ${completenessPct}% (${data?.data_completeness?.untagged_entries ?? 0} untagged entries · ${data?.data_completeness?.untagged_hours ?? 0}h). `}
                 {staleDays > 3 && `Feeds last updated ${staleDays}d ago. `}
