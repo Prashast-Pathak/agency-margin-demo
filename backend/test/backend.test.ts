@@ -209,6 +209,9 @@ test("api auth: viewer sessions can read but cannot mutate settings and must sen
     const session = login("viewer", "correct horse battery staple")!;
     const cookie = `mb_session=${session.token}`;
     assert.equal((await fetch(`${url}/api/dashboard`, { headers: { cookie } })).status, 200);
+    blank.prepare("INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd) VALUES ('csv','private-person',123)").run();
+    const settings = await (await fetch(`${url}/api/settings`, { headers: { cookie } })).json();
+    assert.equal(settings.loaded_rates, undefined);
     assert.equal((await fetch(`${url}/api/settings`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target_margin: 40 }) })).status, 403);
     assert.equal((await fetch(`${url}/api/settings`, { method: "POST", headers: { cookie, "x-csrf-token": session.csrf_token, "content-type": "application/json" }, body: JSON.stringify({ target_margin: 40 }) })).status, 403);
   } finally {
