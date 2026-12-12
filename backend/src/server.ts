@@ -1,0 +1,599 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { config, ROOT } from "./config.ts";
+import { db, tx, currentPeriod } from "./db.ts";
+import { getDashboard } from "./dashboard.ts";
+import { beginReconnect, completeReconnect } from "./oauth.ts";
+import { syncAll, syncProvider, closeAbandonedRuns } from "./sync.ts";
+import { runAggregation, getEffectiveSettings } from "./engine.ts";
+import { generateBrief } from "./brief.ts";
+import { validateApproval, approveAndSend, sweepStuckEmails } from "./email.ts";
+import { reattributeUntagged, resolveClient } from "./ingest.ts";
+import { getConnector } from "./connectors/index.ts";
+import { startScheduler } from "./jobs/scheduler.ts";
+import { log } from "./log.ts";
+
+class HttpErr extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+
+const send = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
+  res.end(JSON.stringify(body));
+};
+
+async function readJson(req: IncomingMessage): Promise<any> {
+  let size = 0; const chunks: Buffer[] = [];
+  for await (const c of req) { size += c.length; if (size > 1_000_000) throw new HttpErr(413, "Body too large"); chunks.push(c); }
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new HttpErr(400, "Invalid JSON"); }
+}
+
+const safeEq = (a: string, b: string) => {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+function authorized(req: IncomingMessage): boolean {
+  if (!config.apiToken) return true; // dev mode (warned at startup; refused when NODE_ENV=production)
+  return safeEq(String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, ""), config.apiToken);
+}
+
+// Fixed-window rate limits (in-memory; single-process v1). Separate buckets so that bad-token spam from one
+// client can never throttle authenticated users or verified webhooks.
+const hits = new Map<string, { n: number; reset: number }>();
+function bump(key: string, limit: number, windowMs = 60_000): boolean {
+  const now = Date.now();
+  let h = hits.get(key);
+  if (!h || h.reset < now) { h = { n: 0, reset: now + windowMs }; hits.set(key, h); }
+  h.n += 1;
+  if (hits.size > 10_000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+  return h.n > limit;
+}
+const overLimit = (key: string, limit: number) => (hits.get(key)?.n ?? 0) >= limit && (hits.get(key)!.reset > Date.now());
+
+/** Client IP. Behind a reverse proxy set TRUST_PROXY=1 so X-Forwarded-For (left-most hop) is used. */
+function clientIp(req: IncomingMessage): string {
+  if (process.env.TRUST_PROXY === "1") {
+    const xff = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+    if (xff) return xff;
+  }
+  return req.socket.remoteAddress ?? "?";
+}
+
+const redactUrl = (u?: string) => (u ?? "").split("?")[0];
+
+const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const period = (u: URL) => {
+  const p = u.searchParams.get("period") ?? currentPeriod();
+  if (!PERIOD_RE.test(p)) throw new HttpErr(400, "period must be YYYY-MM");
+  return p;
+};
+
+// Webhook nudges are debounced per provider: a burst of 200 webhooks => one incremental sync.
+const pending = new Map<string, NodeJS.Timeout>();
+function nudge(provider: string) {
+  if (pending.has(provider)) return;
+  pending.set(provider, setTimeout(() => {
+    pending.delete(provider);
+    syncProvider(provider, "webhook").then((r: any) => {
+      // A sync already in flight may have fetched before this change landed: re-run once it's done.
+      if (r?.status === "skipped") return void nudge(provider);
+      runAggregation();
+    }).catch((e) => log.error("webhook sync failed", { provider, err: String(e) }));
+  }, 20_000));
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const CSV_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CSV_REQUIRED_COLS = ["project_id", "user_id", "hours", "billable", "hourly_cost_usd", "logged_at"] as const;
+
+function parseCsvLine(line: string): string[] | null {
+  const out: string[] = [];
+  let cur = "", inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') { inQuotes = false; }
+      else { cur += ch; }
+    } else if (ch === '"') {
+      if (cur.length > 0) return null;
+      inQuotes = true;
+    } else if (ch === ",") {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (inQuotes) return null;
+  out.push(cur.trim());
+  return out;
+}
+
+function parseBool(v: string): boolean | null {
+  const s = v.toLowerCase();
+  if (s === "true" || s === "1" || s === "yes") return true;
+  if (s === "false" || s === "0" || s === "no") return false;
+  return null;
+}
+
+function isValidIsoDate(s: string): boolean {
+  if (!CSV_DATE_RE.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+type CsvErrorRow = { row: number; reason: string };
+
+type CsvImportOpts = {
+  preview?: boolean;
+  column_map?: Record<string, string>;
+  client_map?: Record<string, string>;
+};
+
+function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
+  const lines = csvText.replace(/\r\n?/g, "\n").split("\n").filter((l) => l.trim().length > 0);
+  if (!lines.length) throw new HttpErr(400, "csv is empty");
+  const header = parseCsvLine(lines[0]);
+  if (!header) throw new HttpErr(400, "Invalid CSV header");
+  const colIdx = new Map<string, number>();
+  header.forEach((h, i) => colIdx.set(h.toLowerCase(), i));
+
+  // Resolve canonical column -> CSV header index (via column_map or direct name)
+  const resolvedIdx = new Map<string, number>();
+  const colMap = opts.column_map && typeof opts.column_map === "object" ? opts.column_map : {};
+  for (const canonical of [...CSV_REQUIRED_COLS, "client_id"]) {
+    const mappedName = typeof colMap[canonical] === "string" ? colMap[canonical].trim().toLowerCase() : "";
+    if (mappedName && colIdx.has(mappedName)) {
+      resolvedIdx.set(canonical, colIdx.get(mappedName)!);
+    } else if (colIdx.has(canonical)) {
+      resolvedIdx.set(canonical, colIdx.get(canonical)!);
+    }
+  }
+
+  const missingCols = CSV_REQUIRED_COLS.filter((c) => !resolvedIdx.has(c));
+  if (missingCols.length) throw new HttpErr(400, `Missing required CSV columns: ${missingCols.join(", ")}`);
+
+  const dataLines = lines.slice(1);
+  if (dataLines.length > 2000) throw new HttpErr(400, "Too many rows (max 2000)");
+
+  const d = db();
+  const clientById = d.prepare("SELECT id FROM clients WHERE id = ?");
+  const clientByName = d.prepare("SELECT id FROM clients WHERE LOWER(name) = LOWER(?)");
+  const rateStmt = d.prepare("SELECT hourly_cost_usd FROM user_cost_rates WHERE source_system = 'csv' AND user_id = ?");
+  const existingEntry = d.prepare("SELECT 1 FROM time_entries WHERE source_system = 'csv' AND external_id = ? AND deleted = 0");
+  const mapStmt = d.prepare("INSERT OR REPLACE INTO client_mappings (source_system, external_ref, client_id) VALUES ('csv', ?, ?)");
+  const upsertStmt = d.prepare(`
+    INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd,
+                              source_system, external_id, logged_at, is_tagged, deleted, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'csv', ?, ?, ?, 0, datetime('now'))
+    ON CONFLICT (source_system, external_id) DO UPDATE SET
+      client_id = excluded.client_id, project_id = excluded.project_id, user_id = excluded.user_id,
+      hours = excluded.hours, billable = excluded.billable, hourly_cost_usd = excluded.hourly_cost_usd,
+      logged_at = excluded.logged_at, is_tagged = excluded.is_tagged, deleted = 0,
+      missing_since = NULL, updated_at = datetime('now')`);
+
+  const get = (row: string[], col: string) => {
+    const idx = resolvedIdx.get(col);
+    return idx === undefined ? "" : (row[idx] ?? "");
+  };
+  const clientMap = opts.client_map && typeof opts.client_map === "object" ? opts.client_map : {};
+
+  const resolveKnownClient = (raw: string): string | null => {
+    if (!raw) return null;
+    const mapped = clientMap[raw];
+    if (mapped && clientById.get(mapped)) return mapped;
+    const byId = clientById.get(raw) as { id: string } | undefined;
+    if (byId) return byId.id;
+    const byName = clientByName.get(raw) as { id: string } | undefined;
+    if (byName) return byName.id;
+    return null;
+  };
+
+  const runImport = () => {
+    let imported = 0, skipped = 0, new_count = 0, already_imported = 0;
+    const error_rows: CsvErrorRow[] = [];
+    const unmatchedSet = new Set<string>();
+    const seen = new Map<string, number>();
+
+    for (let i = 0; i < dataLines.length; i++) {
+      const rowNum = i + 2;
+      const cells = parseCsvLine(dataLines[i]);
+      if (!cells || cells.length < header.length) {
+        skipped++;
+        error_rows.push({ row: rowNum, reason: "Malformed CSV row or column count mismatch" });
+        continue;
+      }
+
+      const projectId = get(cells, "project_id") || null;
+      const userId = get(cells, "user_id") || null;
+      const hoursRaw = get(cells, "hours");
+      const billableRaw = get(cells, "billable");
+      const costRaw = get(cells, "hourly_cost_usd");
+      const loggedAt = get(cells, "logged_at").slice(0, 10);
+      const clientIdRaw = get(cells, "client_id");
+
+      if ((projectId && projectId.length > 200) || (userId && userId.length > 200)) {
+        skipped++;
+        error_rows.push({ row: rowNum, reason: "project_id or user_id exceeds 200 chars" });
+        continue;
+      }
+      if (!hoursRaw) {
+        skipped++;
+        error_rows.push({ row: rowNum, reason: "Missing hours" });
+        continue;
+      }
+      const hours = Number(hoursRaw);
+      if (!Number.isFinite(hours) || hours < 0 || hours > 24 * 31) {
+        skipped++;
+        error_rows.push({ row: rowNum, reason: `Invalid hours: ${hoursRaw}` });
+        continue;
+      }
+      const billable = parseBool(billableRaw);
+      if (billable === null) {
+        skipped++;
+        error_rows.push({ row: rowNum, reason: `Invalid billable flag: ${billableRaw}` });
+        continue;
+      }
+
+      let hourlyCost: number;
+      if (costRaw === "") {
+        const hit = userId ? rateStmt.get(userId) as { hourly_cost_usd: number } | undefined : undefined;
+        hourlyCost = hit?.hourly_cost_usd ?? 0;
+      } else {
+        hourlyCost = Number(costRaw);
+        if (!Number.isFinite(hourlyCost) || hourlyCost < 0 || hourlyCost > 100_000) {
+          skipped++;
+          error_rows.push({ row: rowNum, reason: `Invalid hourly_cost_usd: ${costRaw}` });
+          continue;
+        }
+      }
+      if (!isValidIsoDate(loggedAt)) {
+        skipped++;
+        error_rows.push({ row: rowNum, reason: `Invalid logged_at date: ${loggedAt}` });
+        continue;
+      }
+
+      let clientId: string | null = null;
+      if (clientIdRaw) {
+        const resolved = resolveKnownClient(clientIdRaw);
+        if (!resolved) {
+          skipped++;
+          unmatchedSet.add(clientIdRaw);
+          error_rows.push({ row: rowNum, reason: `Unknown client: ${clientIdRaw}` });
+          continue;
+        }
+        clientId = resolved;
+      } else if (projectId) {
+        const mappedFromProject = clientMap[projectId] && clientById.get(clientMap[projectId])
+          ? clientMap[projectId]
+          : null;
+        clientId = mappedFromProject ?? resolveClient("csv", projectId);
+        if (!clientId) unmatchedSet.add(projectId);
+      }
+
+      const canonical = `${projectId ?? ""}\0${userId ?? ""}\0${loggedAt}\0${round2(hours)}\0${billable ? 1 : 0}\0${round2(hourlyCost)}\0${clientIdRaw}`;
+      const occ = seen.get(canonical) ?? 0;
+      seen.set(canonical, occ + 1);
+      const hash = createHash("sha256").update(canonical).digest("hex").slice(0, 32);
+      const externalId = occ === 0 ? `csv:${hash}` : `csv:${hash}:${occ}`;
+
+      if (existingEntry.get(externalId)) already_imported++;
+      else new_count++;
+
+      if (!opts.preview) {
+        if (projectId && clientId && clientMap[projectId] === clientId) {
+          mapStmt.run(projectId, clientId);
+        }
+        upsertStmt.run(clientId, projectId, userId, round2(hours), billable ? 1 : 0, round2(hourlyCost),
+          externalId, loggedAt, clientId ? 1 : 0);
+        imported++;
+      }
+    }
+    return {
+      imported,
+      skipped,
+      new_count,
+      already_imported,
+      error_rows,
+      unmatched_clients: Array.from(unmatchedSet),
+      headers: header,
+    };
+  };
+
+  return opts.preview ? runImport() : tx(d, runImport);
+}
+
+const FRONTEND = resolve(ROOT, "..", "index.html");
+
+export async function handle(req: IncomingMessage, res: ServerResponse) {
+  const u = new URL(req.url ?? "/", "http://x");
+  const path = u.pathname.replace(/\/+$/, "") || "/";
+  const m = req.method ?? "GET";
+  let match: RegExpMatchArray | null;
+  const ip = clientIp(req);
+
+  if (m === "GET" && (path === "/" || path === "/index.html")) {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    return res.end(readFileSync(FRONTEND));
+  }
+  if (m === "GET" && path === "/api/health") {
+    db().prepare("SELECT 1").get();
+    return send(res, 200, { ok: true });
+  }
+  // OAuth callback comes from the provider's redirect: protected by single-use state, not bearer auth.
+  if (m === "GET" && (match = path.match(/^\/api\/integrations\/([a-z]+)\/callback$/))) {
+    const provider = match[1];
+    const err = u.searchParams.get("error");
+    if (err) { res.writeHead(302, { location: `/?integration_error=${encodeURIComponent(provider)}` }); return res.end(); }
+    if (!getConnector(provider)) throw new HttpErr(404, "Unknown provider");
+    try { await completeReconnect(provider, u.searchParams.get("code") ?? "", u.searchParams.get("state") ?? ""); }
+    catch (e) {
+      log.warn("oauth callback failed", { provider, err: String((e as Error).message).slice(0, 300) });
+      res.writeHead(302, { location: `/?integration_error=${encodeURIComponent(provider)}` });
+      return res.end();
+    }
+    syncProvider(provider, "reconcile").then(() => runAggregation())
+      .catch((e) => log.error("post-connect sync failed", { provider, err: String(e) }));
+    res.writeHead(302, { location: `/?connected=${encodeURIComponent(provider)}` });
+    return res.end();
+  }
+  if (m === "POST" && (match = path.match(/^\/api\/webhooks\/([a-z]+)$/))) {
+    // Shared secret via header (preferred) or ?secret=. Payloads are untrusted: they only trigger an idempotent sync.
+    const given = String(req.headers["x-webhook-secret"] ?? u.searchParams.get("secret") ?? "");
+    if (!config.webhookSecret || !safeEq(given, config.webhookSecret)) {
+      if (overLimit(`fail:${ip}`, 30)) throw new HttpErr(429, "Too many requests");
+      bump(`fail:${ip}`, 30); throw new HttpErr(401, "Unauthorized");
+    }
+    if (bump(`wh:${match[1]}`, 600)) throw new HttpErr(429, "Too many requests");
+    if (!getConnector(match[1])) throw new HttpErr(404, "Unknown provider");
+    await readJson(req).catch(() => ({})); // payload is not trusted; it only triggers an idempotent sync
+    nudge(match[1]);
+    return send(res, 202, { accepted: true });
+  }
+
+  if (!path.startsWith("/api/")) throw new HttpErr(404, "Not found");
+  // Failed-auth throttling only ever applies to requests that fail auth: a valid token is never locked out.
+  if (!authorized(req)) {
+    if (overLimit(`fail:${ip}`, 30)) throw new HttpErr(429, "Too many requests");
+    bump(`fail:${ip}`, 30); throw new HttpErr(401, "Unauthorized");
+  }
+  if (bump(`api:${ip}`, 600)) throw new HttpErr(429, "Too many requests");
+
+  if (m === "GET" && path === "/api/dashboard") return send(res, 200, getDashboard(period(u)));
+
+  if (m === "POST" && (match = path.match(/^\/api\/integrations\/([a-z]+)\/reconnect$/))) {
+    if (!getConnector(match[1])) throw new HttpErr(404, "Unknown provider");
+    try { return send(res, 200, beginReconnect(match[1])); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "POST" && path === "/api/sync") {
+    const results = await syncAll("poll");
+    runAggregation();
+    return send(res, 200, { results });
+  }
+  if (m === "POST" && path === "/api/aggregate") return send(res, 200, runAggregation(period(u)).portfolio);
+  if (m === "POST" && path === "/api/brief/generate") {
+    runAggregation(period(u));
+    return send(res, 200, await generateBrief(period(u)));
+  }
+  if (m === "POST" && path === "/api/brief/approve-email") {
+    const input = validateApproval(await readJson(req));
+    let r;
+    try { r = await approveAndSend(input); }
+    catch (e) { if ((e as any)?.status === 409) throw new HttpErr(409, (e as Error).message); throw e; }
+    return send(res, r.status === "failed" ? 502 : 200, r);
+  }
+  if (m === "POST" && path === "/api/import/csv") {
+    const b = await readJson(req);
+    if (!b || typeof b !== "object" || typeof b.csv !== "string") throw new HttpErr(400, "csv string required");
+    const preview = b.preview === true;
+    const result = importCsvTimeEntries(b.csv, {
+      preview,
+      column_map: b.column_map,
+      client_map: b.client_map,
+    });
+    if (preview) {
+      return send(res, 200, {
+        preview: true,
+        new_count: result.new_count,
+        already_imported: result.already_imported,
+        error_rows: result.error_rows,
+        unmatched_clients: result.unmatched_clients,
+        headers: result.headers,
+      });
+    }
+    reattributeUntagged();
+    const { portfolio } = runAggregation(u.searchParams.has("period") ? period(u) : undefined);
+    db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('csv_import', 'csv', 'import_csv', ?, ?)")
+      .run(typeof b.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder",
+        JSON.stringify({ imported: result.imported, skipped: result.skipped }));
+    return send(res, 200, {
+      imported: result.imported,
+      skipped: result.skipped,
+      new_count: result.new_count,
+      already_imported: result.already_imported,
+      error_rows: result.error_rows,
+      unmatched_clients: result.unmatched_clients,
+      portfolio,
+    });
+  }
+  if (m === "POST" && (match = path.match(/^\/api\/clients\/([^/]+)\/action$/))) {
+    const clientId = decodeURIComponent(match[1]);
+    const d = db();
+    if (!d.prepare("SELECT 1 FROM clients WHERE id = ?").get(clientId)) throw new HttpErr(404, "Client not found");
+    const b = await readJson(req);
+    const action = typeof b?.action === "string" ? b.action.trim() : "";
+    const validActions = new Set(["email_sent", "change_order", "absorbed", "snoozed", "clear"]);
+    if (!validActions.has(action)) throw new HttpErr(400, "Invalid action");
+    const actor = typeof b?.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
+    const reason = typeof b?.reason === "string" && b.reason.trim() ? b.reason.trim().slice(0, 500) : null;
+    const p = period(u);
+    tx(d, () => {
+      if (action === "clear") {
+        d.prepare("DELETE FROM handled_state WHERE client_id = ? AND period_month = ?").run(clientId, p);
+      } else {
+        d.prepare(`INSERT INTO handled_state (client_id, period_month, action, reason, actor, created_at)
+          VALUES (?, ?, ?, ?, ?, datetime('now'))
+          ON CONFLICT (client_id, period_month) DO UPDATE SET
+            action = excluded.action, reason = excluded.reason, actor = excluded.actor, created_at = datetime('now')`)
+          .run(clientId, p, action, reason, actor);
+      }
+      d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, reason, details_json) VALUES ('client', ?, ?, ?, ?, ?)")
+        .run(clientId, action, actor, reason, JSON.stringify({ period_month: p }));
+    });
+    const handled = d.prepare("SELECT client_id, action, reason, actor, created_at FROM handled_state WHERE client_id = ? AND period_month = ?").get(clientId, p) ?? null;
+    return send(res, 200, { ok: true, client_id: clientId, period_month: p, handled_state: handled });
+  }
+  if (m === "PATCH" && (match = path.match(/^\/api\/clients\/([^/]+)$/))) {
+    const clientId = decodeURIComponent(match[1]);
+    const d = db();
+    const cur = d.prepare("SELECT * FROM clients WHERE id = ?").get(clientId) as any;
+    if (!cur) throw new HttpErr(404, "Client not found");
+    const b = await readJson(req);
+    const billingModel = b?.billing_model !== undefined ? String(b.billing_model) : cur.billing_model;
+    if (!["retainer", "fixed_fee", "tm"].includes(billingModel)) throw new HttpErr(400, "Invalid billing_model");
+    const currency = b?.currency !== undefined ? String(b.currency).toUpperCase().slice(0, 10) : (cur.currency ?? "USD");
+    const overageRate = b?.overage_rate_usd !== undefined ? (b.overage_rate_usd === null ? null : Number(b.overage_rate_usd)) : cur.overage_rate_usd;
+    if (overageRate !== null && (!Number.isFinite(overageRate) || overageRate < 0)) throw new HttpErr(400, "Invalid overage_rate_usd");
+    const startDate = b?.start_date !== undefined ? (b.start_date ? String(b.start_date).slice(0, 10) : null) : cur.start_date;
+    const endDate = b?.end_date !== undefined ? (b.end_date ? String(b.end_date).slice(0, 10) : null) : cur.end_date;
+    const retainer = b?.monthly_retainer_usd !== undefined ? Number(b.monthly_retainer_usd) : cur.monthly_retainer_usd;
+    const cap = b?.retainer_hours_cap !== undefined ? Number(b.retainer_hours_cap) : cur.retainer_hours_cap;
+    if (!Number.isFinite(retainer) || retainer < 0 || !Number.isFinite(cap) || cap < 0) throw new HttpErr(400, "Invalid retainer or hours cap");
+    d.prepare(`UPDATE clients SET billing_model = ?, currency = ?, overage_rate_usd = ?, start_date = ?, end_date = ?,
+      monthly_retainer_usd = ?, retainer_hours_cap = ? WHERE id = ?`)
+      .run(billingModel, currency, overageRate, startDate, endDate, retainer, cap, clientId);
+    const actor = typeof b?.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
+    d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('client', ?, 'update_client', ?, ?)")
+      .run(clientId, actor, JSON.stringify({ billing_model: billingModel, currency, overage_rate_usd: overageRate, start_date: startDate, end_date: endDate }));
+    runAggregation();
+    return send(res, 200, { ok: true, client: d.prepare("SELECT * FROM clients WHERE id = ?").get(clientId) });
+  }
+  if (m === "GET" && path === "/api/settings") {
+    const d = db();
+    const eff = getEffectiveSettings();
+    const loaded_rates = d.prepare("SELECT source_system, user_id, hourly_cost_usd FROM user_cost_rates ORDER BY user_id, source_system").all();
+    const p = period(u);
+    const start = `${p}-01`;
+    const [py, pm] = p.split("-").map(Number);
+    const end = new Date(Date.UTC(py, pm, 1)).toISOString().slice(0, 10);
+    const missing_users = (d.prepare("SELECT DISTINCT COALESCE(user_id, 'unassigned') AS user_id FROM time_entries WHERE deleted = 0 AND logged_at >= ? AND logged_at < ? AND hourly_cost_usd <= 0 AND hours > 0").all(start, end) as { user_id: string }[]).map((r) => r.user_id);
+    return send(res, 200, { ...eff, loaded_rates, missing_users });
+  }
+  if (m === "POST" && path === "/api/settings") {
+    const d = db();
+    const b = await readJson(req);
+    const actor = typeof b?.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
+    const updates: Record<string, unknown> = {};
+    const upSet = d.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = datetime('now')");
+    tx(d, () => {
+      if (b?.target_margin !== undefined) {
+        const v = Number(b.target_margin);
+        if (!Number.isFinite(v) || v < 0 || v > 100) throw new HttpErr(400, "Invalid target_margin");
+        upSet.run("target_margin", JSON.stringify(v));
+        updates.target_margin = v;
+      }
+      if (b?.watch_threshold !== undefined) {
+        const v = Number(b.watch_threshold);
+        if (!Number.isFinite(v) || v < 1 || v > 200) throw new HttpErr(400, "Invalid watch_threshold");
+        upSet.run("watch_threshold", JSON.stringify(v));
+        updates.watch_threshold = v;
+      }
+      if (b?.default_overage_rate !== undefined) {
+        const v = Number(b.default_overage_rate);
+        if (!Number.isFinite(v) || v < 0 || v > 100_000) throw new HttpErr(400, "Invalid default_overage_rate");
+        upSet.run("default_overage_rate", JSON.stringify(v));
+        updates.default_overage_rate = v;
+      }
+      if (Array.isArray(b?.loaded_rates)) {
+        const upRate = d.prepare("INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd) VALUES (?, ?, ?) ON CONFLICT (source_system, user_id) DO UPDATE SET hourly_cost_usd = excluded.hourly_cost_usd");
+        const fillMissing = d.prepare("UPDATE time_entries SET hourly_cost_usd = ? WHERE user_id = ? AND hourly_cost_usd <= 0 AND deleted = 0");
+        for (const r of b.loaded_rates) {
+          const uid = typeof r?.user_id === "string" ? r.user_id.trim() : "";
+          const rate = Number(r?.hourly_cost_usd);
+          const src = typeof r?.source_system === "string" && r.source_system.trim() ? r.source_system.trim() : "csv";
+          if (!uid || !Number.isFinite(rate) || rate < 0 || rate > 100_000) throw new HttpErr(400, "Invalid loaded_rates entry");
+          upRate.run(src, uid, round2(rate));
+          fillMissing.run(round2(rate), uid);
+        }
+        updates.loaded_rates_count = b.loaded_rates.length;
+      }
+      d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('settings', 'global', 'update_settings', ?, ?)")
+        .run(actor, JSON.stringify(updates));
+    });
+    const { portfolio } = runAggregation();
+    const eff = getEffectiveSettings();
+    const loaded_rates = d.prepare("SELECT source_system, user_id, hourly_cost_usd FROM user_cost_rates ORDER BY user_id, source_system").all();
+    return send(res, 200, { ...eff, loaded_rates, portfolio });
+  }
+  if (m === "GET" && path === "/api/changelog") {
+    const rows = db().prepare("SELECT id, entity_type, entity_id, action, actor, reason, details_json, created_at FROM audit_log ORDER BY id DESC LIMIT 100").all().map((r: any) => ({
+      ...r,
+      details: r.details_json ? JSON.parse(r.details_json) : null,
+    }));
+    return send(res, 200, { entries: rows });
+  }
+  if (m === "GET" && path === "/api/unattributed") {
+    return send(res, 200, db().prepare(`SELECT id, source_system, external_id, project_id, user_id, hours, logged_at
+      FROM time_entries WHERE client_id IS NULL AND deleted = 0 ORDER BY logged_at DESC LIMIT 500`).all());
+  }
+  if (m === "POST" && path === "/api/mappings") {
+    const b = await readJson(req);
+    if (!b.source_system || !b.external_ref || !b.client_id) throw new HttpErr(400, "source_system, external_ref, client_id required");
+    if (!db().prepare("SELECT 1 FROM clients WHERE id = ?").get(String(b.client_id))) throw new HttpErr(400, "unknown client_id");
+    db().prepare("INSERT OR REPLACE INTO client_mappings (source_system, external_ref, client_id) VALUES (?,?,?)")
+      .run(String(b.source_system), String(b.external_ref), String(b.client_id));
+    const n = reattributeUntagged();
+    runAggregation();
+    return send(res, 200, { reattributed: n });
+  }
+  throw new HttpErr(404, "Not found");
+}
+
+export function createApp() {
+  const server = createServer((req, res) => {
+    res.setHeader("x-content-type-options", "nosniff");
+    res.setHeader("referrer-policy", "no-referrer");
+    res.setHeader("x-frame-options", "DENY");
+    handle(req, res).catch((e) => {
+      const status = e instanceof HttpErr ? e.status : (e?.status ?? 500);
+      if (status >= 500) log.error("request failed", { url: redactUrl(req.url), err: String(e?.stack ?? e) });
+      if (res.headersSent) return res.end();
+      send(res, status, { error: status >= 500 ? "Internal error" : e.message });
+    });
+  });
+  server.requestTimeout = 120_000;   // long enough for a manual multi-provider sync
+  server.headersTimeout = 15_000;
+  return server;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const prod = process.env.NODE_ENV === "production";
+  if (prod && (!config.apiToken || !config.tokenEncKey)) {
+    log.error("refusing to start: API_TOKEN and TOKEN_ENC_KEY are required when NODE_ENV=production");
+    process.exit(1);
+  }
+  if (!config.apiToken) log.warn("API_TOKEN not set: API is unauthenticated (dev mode only)");
+  if (!config.tokenEncKey) log.warn("TOKEN_ENC_KEY not set: OAuth tokens stored unencrypted (dev mode only)");
+  process.on("unhandledRejection", (e) => log.error("unhandled rejection", { err: String((e as any)?.stack ?? e) }));
+  process.on("uncaughtException", (e) => { log.error("uncaught exception", { err: String(e?.stack ?? e) }); process.exit(1); });
+  db();
+  sweepStuckEmails().catch((e) => log.error("email sweep failed", { err: String(e) }));
+  const abandoned = closeAbandonedRuns();
+  if (abandoned) log.warn("closed abandoned sync runs", { abandoned });
+  runAggregation();
+  const server = createApp().listen(config.port, () => log.info("listening", { port: config.port }));
+  const stopScheduler = process.env.DISABLE_SCHEDULER !== "1" ? startScheduler() : () => {};
+  // Graceful shutdown: stop taking work, let in-flight requests finish, close the DB cleanly.
+  const shutdown = (sig: string) => {
+    log.info("shutting down", { sig });
+    stopScheduler();
+    server.close(() => { try { db().close(); } catch {} process.exit(0); });
+    setTimeout(() => process.exit(0), 10_000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+}

@@ -1,0 +1,3578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agency Margin &amp; Delivery Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-subtle: #f1f3f6;
+      --surface-hover: #f8f9fb;
+      --surface-muted: #eceef2;
+      --obsidian: #111315;
+      --obsidian-hover: #1f2328;
+      --obsidian-text: #ffffff;
+      --lavender-soft: #e7ddff;
+      --mint-soft: #dcf7c4;
+      --sky-soft: #dff2fe;
+      --border: rgba(17, 19, 21, 0.14);
+      --border-strong: rgba(17, 19, 21, 0.24);
+      --text: #111315;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --accent: #5b4df0;
+      --accent-hover: #4739d6;
+      --accent-soft: rgba(91, 77, 240, 0.10);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.10);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --red: #e11d48;
+      --red-soft: rgba(225, 29, 72, 0.10);
+      --track: #e9ecf1;
+      --shadow-xs: 0 1px 2px rgba(17, 19, 21, 0.04);
+      --shadow-sm: 0 4px 14px rgba(17, 19, 21, 0.05);
+      --shadow-lg: 0 24px 56px -12px rgba(17, 19, 21, 0.20);
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-pill: 999px;
+      --font: "Times New Roman", Times, Georgia, serif;
+      --font-display: "Times New Roman", Times, Georgia, serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0c0d10;
+      --surface: #15171c;
+      --surface-subtle: #1c1f26;
+      --surface-hover: #21252e;
+      --surface-muted: #242833;
+      --obsidian: #f5f6f8;
+      --obsidian-hover: #e2e5ea;
+      --obsidian-text: #111315;
+      --lavender-soft: #26213a;
+      --mint-soft: #1b2e1e;
+      --sky-soft: #182936;
+      --border: rgba(255, 255, 255, 0.14);
+      --border-strong: rgba(255, 255, 255, 0.26);
+      --text: #f5f6f8;
+      --text-secondary: #a1a8b3;
+      --text-muted: #7c8491;
+      --accent: #818cf8;
+      --accent-hover: #6366f1;
+      --accent-soft: rgba(129, 140, 248, 0.16);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --red: #fb7185;
+      --red-soft: rgba(251, 113, 133, 0.14);
+      --track: rgba(255, 255, 255, 0.09);
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.35);
+      --shadow-lg: 0 24px 64px -12px rgba(0, 0, 0, 0.78);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background 0.2s var(--ease), color 0.2s var(--ease);
+    }
+
+    .num { font-variant-numeric: tabular-nums; }
+    button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+    /* Hide-figures role mode: blurs $ and margin %, keeps hours crisp */
+    body.hide-figures .sensitive-figure {
+      filter: blur(6px);
+      user-select: none;
+      transition: filter 0.18s var(--ease);
+    }
+
+    /* App Shell with 220px Left Sidebar + Centered Main Content */
+    .app-shell {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      flex-direction: row;
+    }
+
+    .sidebar {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .sidebar-top {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .sidebar-brand {
+      padding: 4px 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-brand-title {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--text);
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sidebar-link {
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .sidebar-link:hover {
+      background: var(--surface-subtle);
+      color: var(--text);
+    }
+
+    .sidebar-link.active {
+      background: var(--surface-subtle);
+      border-color: var(--border);
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* Soft Mint Margin Assist Card */
+    .assist-card {
+      background: var(--mint-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      color: var(--text);
+    }
+    .assist-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-display);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    .assist-badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .assist-copy {
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .assist-btn {
+      width: 100%;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .assist-btn:hover { opacity: 0.9; }
+    .assist-btn:active { transform: scale(0.98); }
+
+    .main-shell {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: saturate(180%) blur(12px);
+      -webkit-backdrop-filter: saturate(180%) blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .menu-anchor {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .icon-menu-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .icon-menu-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .dropdown-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      min-width: 168px;
+      padding: 6px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 50;
+    }
+    .dropdown-menu.open { display: flex; }
+    .dropdown-item {
+      width: 100%;
+      text-align: left;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background 0.12s;
+    }
+    .dropdown-item:hover { background: var(--surface-subtle); }
+    .dropdown-item.active { font-weight: 600; color: var(--accent); }
+
+    .trust-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .trust-pill.warn {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: color-mix(in srgb, var(--amber) 35%, transparent);
+      cursor: pointer;
+    }
+    .trust-pill.ok {
+      background: var(--green-soft);
+      color: var(--green);
+      border-color: transparent;
+    }
+
+    .completeness-badge {
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--green-soft);
+      color: var(--green);
+      white-space: nowrap;
+      border: 1px solid transparent;
+      transition: border-color 0.15s, opacity 0.15s;
+    }
+    .completeness-badge:hover { border-color: currentColor; opacity: 0.9; }
+    .completeness-badge.low {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      transition: border-color 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .btn-ghost:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+    .btn-ghost.active {
+      background: var(--obsidian);
+      border-color: var(--obsidian);
+      color: var(--obsidian-text);
+    }
+    .btn-ghost[aria-busy="true"]::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 15px;
+      border-radius: var(--radius-pill);
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      font-size: 12px;
+      font-weight: 600;
+      transition: opacity 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .btn-primary:hover { opacity: 0.88; }
+    .btn-primary:active { transform: scale(0.98); }
+
+    /* Main Container */
+    .app {
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 20px 44px;
+    }
+
+    .page-header {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      gap: 16px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .page-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .period-pill {
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    /* Trust / Data As Of Bar */
+    .data-trust-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 16px;
+      margin-bottom: 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-xs);
+    }
+    .data-sources {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .source-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .source-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .source-dot.stale { background: var(--amber); }
+    .source-dot.none { background: var(--text-muted); opacity: 0.45; }
+
+    /* Stale Banner */
+    .stale-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 16px;
+      margin-bottom: 16px;
+      border-radius: var(--radius-md);
+      background: var(--amber-soft);
+      border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+      color: var(--amber);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .stale-banner.show { display: flex; }
+
+    /* Onboarding Checklist (1-line compact bar) */
+    .checklist-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 8px 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-xs);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+    .checklist-card.hidden { display: none; }
+    .checklist-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--text-secondary);
+    }
+    .checklist-inline strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .checklist-next-btn {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-color: var(--border-strong);
+    }
+    .checklist-next-btn:hover { color: var(--accent); }
+
+    /* Bento KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 0.15s, transform 0.15s var(--ease), box-shadow 0.15s;
+      cursor: pointer;
+      text-align: left;
+    }
+    .kpi-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    /* Pastel Bento KPI Variants */
+    .kpi-card[data-kpi="monthly_retainer_revenue"] {
+      background: var(--lavender-soft);
+    }
+    .kpi-card[data-kpi="net_delivery_margin"] {
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      border-color: var(--obsidian);
+    }
+    .kpi-card[data-kpi="net_delivery_margin"] .kpi-label,
+    .kpi-card[data-kpi="net_delivery_margin"] .kpi-foot {
+      color: color-mix(in srgb, var(--obsidian-text) 78%, transparent);
+    }
+    .kpi-card[data-kpi="net_delivery_margin"] .calc-hint {
+      color: color-mix(in srgb, var(--obsidian-text) 65%, transparent);
+      border-bottom-color: color-mix(in srgb, var(--obsidian-text) 40%, transparent);
+    }
+    .kpi-card[data-kpi="net_delivery_margin"] .delta-neutral {
+      background: color-mix(in srgb, var(--obsidian-text) 14%, transparent);
+      color: var(--obsidian-text);
+    }
+    .kpi-card[data-kpi="unbilled_scope_creep"] {
+      background: var(--surface);
+    }
+    .kpi-card[data-kpi="team_utilization"] {
+      background: var(--sky-soft);
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .calc-hint {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      opacity: 0.75;
+      border-bottom: 1px dotted var(--border-strong);
+    }
+
+    .kpi-delta {
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .delta-up { background: var(--green-soft); color: var(--green); }
+    .delta-neutral { background: var(--surface-subtle); color: var(--text-secondary); }
+    .delta-warn { background: var(--red-soft); color: var(--red); }
+    .kpi-delta:empty { display: none; }
+
+    .kpi-value {
+      font-family: var(--font-display);
+      font-size: clamp(22px, 1.9vw, 27px);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums;
+      margin: 10px 0 8px;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .kpi-foot {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Layout (2-column desktop: Table + AI Brief) */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      gap: 14px;
+      align-items: start;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    #clientsSection { min-width: 0; }
+    #clientsSection .table-wrap { overflow-x: auto; }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    /* Pill Filter Tabs */
+    .filter-group {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn {
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background 0.15s, color 0.15s;
+    }
+    .filter-btn:hover { color: var(--text); }
+    .filter-btn.active {
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      font-weight: 600;
+    }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      padding: 8px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: var(--text); }
+
+    td {
+      padding: 11px 6px;
+      font-size: 12px;
+      line-height: 1.25;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    tbody tr[data-id] {
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    tbody tr[data-id]:hover { background: var(--surface-hover); }
+    tbody tr[data-id].selected { background: var(--surface-subtle); }
+    tbody tr[data-id].row-overscope td:first-child {
+      box-shadow: inset 3px 0 0 var(--red);
+    }
+
+    .client-name { font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 5px; }
+    .client-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .model-tag {
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .hours-wrap { min-width: 92px; }
+    .hours-text { font-size: 11.5px; color: var(--text-secondary); margin-bottom: 5px; }
+    .progress-track {
+      position: relative;
+      height: 6px;
+      width: 100%;
+      background: var(--track);
+      border-radius: 999px;
+      overflow: visible;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s var(--ease);
+    }
+    .today-marker {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 2px;
+      background: var(--text);
+      border-radius: 1px;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    .proj-main { font-size: 12px; font-weight: 600; color: var(--text); }
+    .proj-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .margin-btn {
+      font-weight: 600;
+      padding: 3px 7px;
+      margin: -3px -7px;
+      border-radius: 6px;
+      border-bottom: 1px dotted var(--border-strong);
+    }
+    .margin-btn:hover { background: var(--surface-subtle); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .status-pill::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .status-healthy { background: var(--green-soft); color: var(--green); }
+    .status-watch { background: var(--amber-soft); color: var(--amber); }
+    .status-overscope { background: var(--red-soft); color: var(--red); }
+
+    .handled-tag {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      padding: 1px 8px;
+    }
+
+    .status-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .why-icon-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: background 0.12s, color 0.12s;
+    }
+    .why-icon-btn:hover {
+      background: var(--surface-subtle);
+      color: var(--text);
+    }
+
+    .row-actions {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap;
+    }
+    .row-more-btn {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      display: inline-grid;
+      place-items: center;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .row-more-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+    .row-menu-dropdown {
+      position: fixed;
+      min-width: 144px;
+      padding: 5px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 60;
+    }
+    .row-menu-dropdown.open { display: flex; }
+    .row-menu-item {
+      width: 100%;
+      text-align: left;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      transition: background 0.12s;
+    }
+    .row-menu-item:hover { background: var(--surface-subtle); }
+    .act-btn {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .act-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+    .act-btn.primary {
+      background: var(--obsidian);
+      border-color: var(--obsidian);
+      color: var(--obsidian-text);
+      font-weight: 600;
+    }
+    .act-btn.primary:hover {
+      opacity: 0.88;
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+    }
+
+    .collapse-row td {
+      padding: 10px 14px;
+      background: var(--surface-subtle);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .collapse-row:hover td { color: var(--text); }
+
+    .empty-row td {
+      text-align: center;
+      padding: 32px 18px;
+      color: var(--text-muted);
+    }
+
+    /* Brief Panel */
+    .brief-body { padding: 16px 20px; }
+
+    .why-flagged-btn {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .why-flagged-btn:hover { color: var(--text); }
+
+    .week-bars {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      align-items: end;
+      height: 88px;
+      padding-top: 14px;
+    }
+    .week-bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .week-bar-val { font-size: 11px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .week-bar-track {
+      width: 100%;
+      max-width: 44px;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      background: var(--surface-muted);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .week-bar-fill {
+      width: 100%;
+      background: var(--obsidian);
+      border-radius: 6px 6px 0 0;
+      min-height: 4px;
+      transition: height 0.25s var(--ease);
+    }
+    .week-bar-lbl { font-size: 10.5px; color: var(--text-muted); }
+
+    .drawer-kv {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      font-size: 12px;
+    }
+    .drawer-kv-item { display: flex; flex-direction: column; gap: 1px; }
+    .drawer-kv-k { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .drawer-kv-v { font-weight: 600; color: var(--text); }
+
+    .drawer-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .drawer-list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .drawer-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .brief-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .brief-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+    .brief-item-top {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+    }
+
+    .brief-num {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 1px;
+    }
+
+    .brief-item strong { color: var(--text); font-weight: 600; }
+
+    .brief-bullet-actions {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 10px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .primary-btn:hover { opacity: 0.88; }
+    .primary-btn:active { transform: scale(0.99); }
+
+    .brief-footnote {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    .brief-meta {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* Slide-over Drawers */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(17, 19, 21, 0.36);
+      backdrop-filter: blur(3px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s var(--ease);
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 45;
+      width: min(460px, 100vw);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      transform: translateX(100%);
+      transition: transform 0.25s var(--ease);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .drawer-body {
+      padding: 18px 22px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .drawer-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .drawer-stat {
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+    .drawer-stat-label { font-size: 11px; color: var(--text-muted); }
+    .drawer-stat-val { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .drawer-note {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .drawer-footer {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(17, 19, 21, 0.48);
+      backdrop-filter: blur(4px);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s var(--ease);
+    }
+    .modal-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .modal {
+      width: min(620px, 100%);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      transform: translateY(8px) scale(0.99);
+      transition: transform 0.2s var(--ease);
+    }
+    .modal-backdrop.open .modal { transform: translateY(0) scale(1); }
+
+    .modal-header {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+
+    .close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--radius-pill);
+      display: grid;
+      place-items: center;
+      color: var(--text-muted);
+      font-size: 18px;
+    }
+    .close-btn:hover { background: var(--surface-subtle); color: var(--text); }
+
+    .modal-body {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .field-input, .field-textarea, .field-select {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .field-input:focus, .field-textarea:focus, .field-select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .field-textarea { min-height: 155px; resize: vertical; line-height: 1.5; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .form-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .modal-footer {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 15px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .btn-secondary:hover { background: var(--surface-subtle); }
+
+    .btn-approve {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .btn-approve:hover { opacity: 0.88; }
+    .btn-approve:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* Diff viewer */
+    .diff-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .diff-add { background: var(--green-soft); color: var(--green); display: block; }
+    .diff-del { background: var(--red-soft); color: var(--red); display: block; text-decoration: line-through; }
+    .diff-eq { color: var(--text-muted); display: block; }
+
+    /* CSV Import & Calc Breakdown tables */
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      text-align: center;
+      background: var(--surface-subtle);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .dropzone-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+    .dropzone-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .csv-textarea {
+      min-height: 95px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+
+    .mini-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .mini-table th, .mini-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-table th { background: var(--surface-subtle); font-size: 11px; }
+    .mini-table tr:last-child td { border-bottom: none; }
+
+    .section-box {
+      padding: 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .triage-list { display: flex; flex-direction: column; gap: 10px; }
+    .triage-card {
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .triage-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .triage-ref { font-size: 13px; font-weight: 600; color: var(--text); }
+    .triage-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .triage-hours { font-size: 12px; font-weight: 600; color: var(--amber); white-space: nowrap; }
+    .triage-controls { display: flex; gap: 8px; align-items: center; }
+    .triage-empty {
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      background: var(--obsidian);
+      color: var(--obsidian-text);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { background: var(--red); color: #ffffff; }
+
+    @media (max-width: 1120px) {
+      .main-grid { grid-template-columns: 1fr; }
+      #clientsSection .table-wrap { overflow-x: auto; }
+    }
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 860px) {
+      .app-shell { flex-direction: column; }
+      .sidebar {
+        width: 100%;
+        height: auto;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .sidebar-link { width: auto; }
+    }
+    @media (max-width: 640px) {
+      .kpi-grid, .checklist-items, .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
+      .topbar-inner { padding: 10px 16px; }
+      .app { padding: 20px 16px 48px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace Navigation">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="sidebar-brand-title">Agency Margin · Command Center</div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Primary sections">
+          <button class="sidebar-link active" type="button" data-nav="overview">Overview</button>
+          <button class="sidebar-link" type="button" data-nav="clients">Clients</button>
+          <button class="sidebar-link" type="button" data-nav="brief">AI Brief</button>
+          <button class="sidebar-link" type="button" data-nav="changelog">Change Log</button>
+          <button class="sidebar-link" type="button" data-nav="settings">Settings</button>
+        </nav>
+      </div>
+      <div class="assist-card" id="marginAssistCard">
+        <div class="assist-badge">
+          <span class="assist-badge-dot"></span>
+          <span>Margin Assist</span>
+        </div>
+        <div class="assist-copy num" id="marginAssistSummary">Checking flagged clients…</div>
+        <button class="assist-btn" id="marginAssistBtn" type="button">Review AI Brief</button>
+      </div>
+    </aside>
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <button class="trust-pill ok num" id="missingRatesPill" type="button" title="Click to manage loaded cost rates in Settings">Cost rates: —</button>
+            <button class="completeness-badge num" id="openTriageBtn" type="button" title="Inspect &amp; map untagged time entries">Data Completeness: —</button>
+          </div>
+          <div class="topbar-right">
+            <button class="btn-primary" id="openImportBtn" type="button">Import CSV</button>
+            <div class="menu-anchor" id="topbarMenuAnchor">
+              <button class="icon-menu-btn" id="topbarMenuBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace tools menu" title="Workspace tools">⋯</button>
+              <div class="dropdown-menu" id="topbarMenuDropdown" role="menu">
+                <button class="dropdown-item" id="hideFiguresBtn" type="button" role="menuitem" title="Blur dollar and margin % figures while keeping hours visible">Hide $</button>
+                <button class="dropdown-item" id="themeToggleBtn" type="button" role="menuitem" title="Toggle Light / Dark theme" aria-label="Toggle Light / Dark theme">Dark</button>
+                <button class="dropdown-item" id="topbarSyncBtn" type="button" role="menuitem">Sync Now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="app" id="overviewSection">
+        <div class="page-header">
+          <h1 class="page-title">Agency Margin &amp; Delivery Command Center</h1>
+          <div class="header-meta">
+            <span class="period-pill num" id="periodPill">Loading cycle…</span>
+          </div>
+        </div>
+
+        <!-- Data As Of Bar (replaces fake Live Sync) -->
+        <div class="data-trust-bar" id="dataTrustBar">
+          <div class="data-sources" id="dataSourcesList">
+            <span class="source-item"><span class="source-dot none"></span>Loading export timestamps…</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span id="costRateSourceText" style="font-size: 11.5px; color: var(--text-muted);">Cost-rate source: Settings &amp; CSV</span>
+            <button class="btn-ghost" id="recomputeBtn" type="button" style="padding: 4px 11px; font-size: 11.5px;">Sync &amp; Recompute</button>
+          </div>
+        </div>
+
+        <!-- >3d Stale Warning -->
+        <div class="stale-banner" id="staleBanner" role="alert">
+          <span id="staleBannerText">⚠ Some exported data is more than 3 days old.</span>
+          <button class="btn-ghost" id="staleImportBtn" type="button" style="padding: 4px 11px; font-size: 11.5px;">Import Fresh CSV</button>
+        </div>
+
+        <!-- Onboarding Checklist (1-line) -->
+        <section class="checklist-card" id="onboardingChecklist" aria-label="Pilot Setup Checklist">
+          <div class="checklist-inline num" id="checklistSummary">Setup 0/4</div>
+          <button class="btn-ghost" id="dismissChecklistBtn" type="button" style="padding: 3px 10px; font-size: 11px;">Hide</button>
+        </section>
+
+        <!-- 4 Neutral KPI Cards (Clickable Calc Breakdown) -->
+        <section class="kpi-grid" aria-label="Key Performance Indicators">
+          <button class="kpi-card" type="button" data-kpi="monthly_retainer_revenue">
+            <div class="kpi-top">
+              <span class="kpi-label">Monthly Revenue <span class="calc-hint">calc</span></span>
+              <span class="kpi-delta delta-neutral num"></span>
+            </div>
+            <div class="kpi-value num sensitive-figure">—</div>
+            <div class="kpi-foot num">Loading…</div>
+          </button>
+
+          <button class="kpi-card" type="button" data-kpi="net_delivery_margin">
+            <div class="kpi-top">
+              <span class="kpi-label">Projected EOM margin <span class="calc-hint">calc</span></span>
+              <span class="kpi-delta delta-neutral num">—</span>
+            </div>
+            <div class="kpi-value num sensitive-figure">—</div>
+            <div class="kpi-foot num sensitive-figure">Loading…</div>
+          </button>
+
+          <button class="kpi-card" type="button" data-kpi="unbilled_scope_creep">
+            <div class="kpi-top">
+              <span class="kpi-label">Unbilled Scope Creep <span class="calc-hint">calc</span></span>
+              <span class="kpi-delta delta-neutral num">—</span>
+            </div>
+            <div class="kpi-value num sensitive-figure">—</div>
+            <div class="kpi-foot num sensitive-figure">Loading…</div>
+          </button>
+
+          <button class="kpi-card" type="button" data-kpi="team_utilization">
+            <div class="kpi-top">
+              <span class="kpi-label">Team Utilization <span class="calc-hint">calc</span></span>
+              <span class="kpi-delta delta-neutral num">—</span>
+            </div>
+            <div class="kpi-value num">—</div>
+            <div class="kpi-foot num">Loading…</div>
+          </button>
+        </section>
+
+        <main class="main-grid">
+          <!-- Client Margin Table -->
+          <section class="card" id="clientsSection" aria-label="Client Margin Breakdown">
+            <div class="card-header">
+              <h2 class="card-title">Client Margin &amp; Projected Pace</h2>
+              <div class="filter-group" role="tablist" aria-label="Filter clients by status">
+                <button class="filter-btn active" data-filter="all" type="button">All (0)</button>
+                <button class="filter-btn" data-filter="Over-Scope" type="button">Over-Scope</button>
+                <button class="filter-btn" data-filter="Watch" type="button">Watch</button>
+                <button class="filter-btn" data-filter="Healthy" type="button">Healthy</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Client</th>
+                    <th>Revenue</th>
+                    <th>Hours</th>
+                    <th>Projected</th>
+                    <th class="sortable" id="sortOverageTh" title="Sorted by Overage $ descending">Overage $ ↓</th>
+                    <th>Margin</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="clientTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Bounded AI Weekly Brief -->
+          <aside class="card" id="briefSection" aria-label="Bounded AI Weekly Brief">
+            <div class="card-header">
+              <h2 class="card-title">AI Weekly Brief</h2>
+              <button class="btn-ghost" id="refreshBriefBtn" type="button">Refresh Brief</button>
+            </div>
+            <div class="brief-body">
+              <ul class="brief-list">
+                <li class="brief-item">
+                  <div class="brief-item-top">
+                    <span class="brief-num">·</span>
+                    <div>Loading weekly brief from backend…</div>
+                  </div>
+                </li>
+              </ul>
+              <button class="primary-btn" id="openModalBtn" type="button">Draft Top Scope Email</button>
+              <div class="brief-footnote">No email is sent without explicit human approval.</div>
+              <div class="brief-meta" id="briefMeta"></div>
+            </div>
+          </aside>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-over Client Detail Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="clientDrawer" aria-label="Client Details">
+    <div class="drawer-header">
+      <div>
+        <h3 class="modal-title" id="drawerClientName">Client</h3>
+        <div class="client-sub" id="drawerClientPod">Active</div>
+      </div>
+      <button class="close-btn" id="closeDrawerBtn" type="button" aria-label="Close drawer">&times;</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="drawer-stat">
+          <div class="drawer-stat-label">Revenue / Retainer</div>
+          <div class="drawer-stat-val num sensitive-figure" id="drawerRetainer">$0</div>
+        </div>
+        <div class="drawer-stat">
+          <div class="drawer-stat-label">Projected EOM margin</div>
+          <div class="drawer-stat-val num sensitive-figure" id="drawerMargin">0%</div>
+        </div>
+        <div class="drawer-stat">
+          <div class="drawer-stat-label">Hours Used / Cap</div>
+          <div class="drawer-stat-val num" id="drawerHours">0 / 0</div>
+        </div>
+        <div class="drawer-stat">
+          <div class="drawer-stat-label">Projected Pace</div>
+          <div class="drawer-stat-val num" id="drawerProjected">—</div>
+        </div>
+      </div>
+      <div>
+        <div class="field-label">Delivery &amp; Scope Context</div>
+        <div class="drawer-note" id="drawerNote"></div>
+      </div>
+
+      <!-- 1. Calc Breakdown -->
+      <div class="section-box" id="drawerCalcSection"></div>
+
+      <!-- 2. Top 3 Tasks + Top 3 People -->
+      <div class="section-box" id="drawerDriversSection"></div>
+
+      <!-- 3. Out-of-Scope Tasks -->
+      <div class="section-box" id="drawerOosSection"></div>
+
+      <!-- 4. Last 4 Weeks of Hours -->
+      <div class="section-box" id="drawerWeeksSection"></div>
+
+      <!-- 5. Contract Terms -->
+      <div class="section-box" id="drawerTermsSection"></div>
+
+      <!-- 6. Action & Email History -->
+      <div class="section-box" id="drawerHistorySection"></div>
+
+      <div class="section-box">
+        <div style="font-size: 12px; font-weight: 600;">Billing Model &amp; Scope Settings</div>
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="editBillingModel">Billing Model</label>
+            <select class="field-select" id="editBillingModel">
+              <option value="retainer">Retainer</option>
+              <option value="fixed_fee">Fixed-Fee</option>
+              <option value="tm">Time &amp; Materials</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="editOverageRate">Overage Rate ($/hr)</label>
+            <input class="field-input num" id="editOverageRate" type="number" min="0" step="1" />
+          </div>
+        </div>
+        <div class="form-grid" id="fixedFeeDatesRow">
+          <div>
+            <label class="field-label" for="editStartDate">Start Date</label>
+            <input class="field-input" id="editStartDate" type="date" />
+          </div>
+          <div>
+            <label class="field-label" for="editEndDate">End Date</label>
+            <input class="field-input" id="editEndDate" type="date" />
+          </div>
+        </div>
+        <button class="btn-secondary" id="saveClientConfigBtn" type="button">Save Billing Model</button>
+      </div>
+    </div>
+    <div class="drawer-footer">
+      <button class="primary-btn" id="drawerDraftBtn" type="button">Draft Scope Email</button>
+    </div>
+  </aside>
+
+  <!-- Slide-over Unattributed Hours Triage Drawer -->
+  <div class="drawer-backdrop" id="triageBackdrop"></div>
+  <aside class="drawer" id="triageDrawer" aria-label="Unattributed Hours Triage">
+    <div class="drawer-header">
+      <div>
+        <h3 class="modal-title">Unattributed Hours Triage</h3>
+        <div class="client-sub" id="triageSubtitle">Map untagged entries to a client &amp; recompute margins</div>
+      </div>
+      <button class="close-btn" id="closeTriageBtn" type="button" aria-label="Close triage drawer">&times;</button>
+    </div>
+    <div class="drawer-body">
+      <div class="triage-list" id="triageList">
+        <div class="triage-empty">Loading unattributed entries…</div>
+      </div>
+    </div>
+    <div class="drawer-footer">
+      <button class="btn-secondary" id="refreshTriageBtn" type="button" style="width: 100%;">Refresh Untagged Entries</button>
+    </div>
+  </aside>
+
+  <!-- Slide-over Change Log Drawer -->
+  <div class="drawer-backdrop" id="changelogBackdrop"></div>
+  <aside class="drawer" id="changelogDrawer" aria-label="Audit Change Log">
+    <div class="drawer-header">
+      <div>
+        <h3 class="modal-title">Change Log</h3>
+        <div class="client-sub">Audited actions, settings updates, and CSV imports</div>
+      </div>
+      <button class="close-btn" id="closeChangelogBtn" type="button" aria-label="Close change log">&times;</button>
+    </div>
+    <div class="drawer-body" id="changelogBody">
+      <div class="triage-empty">Loading change log…</div>
+    </div>
+  </aside>
+
+  <!-- Scope-Check Email Approval Modal (Editable + Diff vs AI Draft + Copy + mailto) -->
+  <div class="modal-backdrop" id="emailModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalTitle">Scope-Check Email Draft</h3>
+        <button class="close-btn" id="closeModalBtn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="emailTo">Recipient</label>
+            <input class="field-input" id="emailTo" type="text" placeholder="client-contact@company.com" />
+          </div>
+          <div>
+            <label class="field-label" for="emailSubject">Subject</label>
+            <input class="field-input" id="emailSubject" type="text" placeholder="Monthly Retainer Scope &amp; Alignment" />
+          </div>
+        </div>
+        <div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
+            <label class="field-label" for="emailBody" style="margin-bottom: 0;">Message Body (Editable)</label>
+            <button class="btn-ghost" id="toggleDiffBtn" type="button" style="padding: 2px 8px; font-size: 11px;">Show Diff vs AI Draft</button>
+          </div>
+          <textarea class="field-textarea" id="emailBody" placeholder="Draft will populate from your latest brief or selected client…"></textarea>
+        </div>
+        <div id="emailDiffWrap" style="display: none;">
+          <div class="field-label">Diff vs Original AI Draft</div>
+          <div class="diff-box" id="emailDiffBox"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="cancelModalBtn" type="button">Cancel</button>
+        <a class="btn-secondary" id="mailtoLink" href="#">Open in Mail (mailto:)</a>
+        <button class="btn-secondary" id="approveSendBtn" type="button">Log &amp; Mark Sent</button>
+        <button class="btn-approve" id="copyEmailBtn" type="button">Copy Email</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calc Breakdown Modal -->
+  <div class="modal-backdrop" id="calcModal" role="dialog" aria-modal="true" aria-labelledby="calcModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="calcModalTitle">Calculation Breakdown</h3>
+          <div class="client-sub" id="calcModalFormula"></div>
+        </div>
+        <button class="close-btn" id="closeCalcBtn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="calcModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="doneCalcBtn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Absorb with Reason Modal -->
+  <div class="modal-backdrop" id="absorbModal" role="dialog" aria-modal="true" aria-labelledby="absorbModalTitle">
+    <div class="modal" style="width: min(440px, 100%);">
+      <div class="modal-header">
+        <h3 class="modal-title" id="absorbModalTitle">Absorb Overage with Reason</h3>
+        <button class="close-btn" id="closeAbsorbBtn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size: 12.5px; color: var(--text-secondary);" id="absorbClientInfo"></div>
+        <div>
+          <label class="field-label" for="absorbReasonInput">Why are we absorbing this overage?</label>
+          <input class="field-input" id="absorbReasonInput" type="text" placeholder="e.g., Strategic relationship investment / internal rework" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="cancelAbsorbBtn" type="button">Cancel</button>
+        <button class="btn-approve" id="confirmAbsorbBtn" type="button">Mark Absorbed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (with Loaded-Rate Helper: salary * 1.3 / 1600) -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="settingsModalTitle">Agency Settings &amp; Loaded Cost Rates</h3>
+        <button class="close-btn" id="closeSettingsBtn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="setTargetMargin">Target Margin (%)</label>
+            <input class="field-input num" id="setTargetMargin" type="number" min="0" max="100" step="1" />
+          </div>
+          <div>
+            <label class="field-label" for="setWatchThreshold">Watch Threshold (%)</label>
+            <input class="field-input num" id="setWatchThreshold" type="number" min="1" max="200" step="1" />
+          </div>
+          <div>
+            <label class="field-label" for="setOverageRate">Default Overage ($/hr)</label>
+            <input class="field-input num" id="setOverageRate" type="number" min="0" step="1" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="setActorName">Your Initials / Name (for audit log)</label>
+          <input class="field-input" id="setActorName" type="text" placeholder="P." />
+        </div>
+
+        <div class="section-box">
+          <div style="font-size: 12.5px; font-weight: 600;">Loaded-Rate Helper (Salary &times; 1.3 / 1,600 hrs)</div>
+          <div class="form-grid-3" style="align-items: end;">
+            <div>
+              <label class="field-label" for="helperSalary">Annual Salary ($)</label>
+              <input class="field-input num" id="helperSalary" type="number" min="0" step="1000" placeholder="120000" />
+            </div>
+            <div>
+              <label class="field-label" for="helperResult">Loaded Hourly Rate</label>
+              <input class="field-input num" id="helperResult" type="text" readonly value="$97.50 / hr" />
+            </div>
+            <div>
+              <label class="field-label" for="helperUserSelect">Apply to Person</label>
+              <div style="display: flex; gap: 6px;">
+                <input class="field-input" id="helperUserSelect" type="text" placeholder="user_id (e.g. u3)" />
+                <button class="btn-secondary" id="applyHelperBtn" type="button" style="white-space: nowrap;">Apply</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <span class="field-label" style="margin-bottom: 0;">Team Cost Rates ($/hr)</span>
+            <span id="missingUsersHint" style="font-size: 11.5px; color: var(--amber);"></span>
+          </div>
+          <div id="ratesTableWrap" style="max-height: 180px; overflow-y: auto;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="cancelSettingsBtn" type="button">Cancel</button>
+        <button class="btn-approve" id="saveSettingsBtn" type="button">Save &amp; Recalculate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import CSV Modal (Preview + Column Mapping + Client Matching + Row Errors) -->
+  <div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal" style="width: min(680px, 100%);">
+      <div class="modal-header">
+        <h3 class="modal-title" id="importModalTitle">Import Time Entries CSV</h3>
+        <button class="close-btn" id="closeImportBtn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="dropzone" id="csvDropzone">
+          <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
+          <div class="dropzone-title" id="csvDropTitle">Drop your CSV file here or click to browse</div>
+          <div class="dropzone-sub">Supports custom column mapping, duplicate detection, and client name matching</div>
+        </div>
+        <div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
+            <label class="field-label" for="csvTextarea" style="margin-bottom: 0;">Or paste CSV rows</label>
+            <button class="btn-ghost" id="downloadSampleCsvBtn" type="button" style="padding: 3px 9px; font-size: 11.5px;">Download Sample CSV</button>
+          </div>
+          <textarea class="field-textarea csv-textarea" id="csvTextarea" placeholder="project_id,user_id,hours,billable,hourly_cost_usd,logged_at,client_id"></textarea>
+        </div>
+
+        <div class="section-box" id="csvMappingBox" style="display: none;">
+          <div style="font-size: 12px; font-weight: 600;">Column Mapping</div>
+          <div class="form-grid-3" id="csvColumnMapGrid"></div>
+        </div>
+
+        <div class="section-box" id="csvPreviewBox" style="display: none;">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <span style="font-size: 12.5px; font-weight: 600;">Import Preview</span>
+            <div id="csvPreviewCounts" style="display: flex; gap: 8px; font-size: 11.5px;"></div>
+          </div>
+          <div id="csvClientMatchWrap" style="display: none;">
+            <div class="field-label">Unmatched Client / Project Names (map to existing client)</div>
+            <div id="csvClientMatchList" style="display: flex; flex-direction: column; gap: 6px;"></div>
+          </div>
+          <div id="csvErrorRowsWrap" style="display: none;">
+            <div class="field-label" style="color: var(--red);">Row-Level Errors</div>
+            <div id="csvErrorRowsList" style="max-height: 120px; overflow-y: auto;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="cancelImportBtn" type="button">Cancel</button>
+        <button class="btn-secondary" id="previewCsvBtn" type="button">Preview &amp; Validate</button>
+        <button class="btn-approve" id="importCsvBtn" type="button">Import &amp; Recalculate</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const CLIENTS = [];
+    let DASHBOARD = null;
+    let activeFilter = "all";
+    let selectedId = null;
+    let healthyExpanded = false;
+    let sortDir = "desc";
+    let originalAiDraft = "";
+    let absorbTargetId = null;
+
+    const tbody = document.getElementById("clientTableBody");
+    const emailModal = document.getElementById("emailModal");
+    const importModal = document.getElementById("importModal");
+    const settingsModal = document.getElementById("settingsModal");
+    const calcModal = document.getElementById("calcModal");
+    const absorbModal = document.getElementById("absorbModal");
+    const clientDrawer = document.getElementById("clientDrawer");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+    const triageDrawer = document.getElementById("triageDrawer");
+    const triageBackdrop = document.getElementById("triageBackdrop");
+    const changelogDrawer = document.getElementById("changelogDrawer");
+    const changelogBackdrop = document.getElementById("changelogBackdrop");
+    const toast = document.getElementById("toast");
+
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const formatUSD = num => "$" + Math.round(Number(num) || 0).toLocaleString("en-US");
+    const getActor = () => localStorage.getItem("amc_user") || "P.";
+
+    function statusClass(status) {
+      if (status === "Healthy") return "status-healthy";
+      if (status === "Watch") return "status-watch";
+      return "status-overscope";
+    }
+
+    function progressColor(pct, projectedPct, c) {
+      if (c?.billing_model === "tm") {
+        if (pct >= 90) return "var(--green)";
+        if (pct >= 80) return "var(--amber)";
+        return "var(--red)";
+      }
+      if (c?.billing_model === "fixed_fee") {
+        if (c.status === "Over-Scope") return "var(--red)";
+        if (c.status === "Watch") return "var(--amber)";
+        return "var(--green)";
+      }
+      if (pct > 100 || (projectedPct ?? 0) > 100) return "var(--red)";
+      if (pct >= 85 || (projectedPct ?? 0) >= 85) return "var(--amber)";
+      return "var(--green)";
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso.includes("T") ? iso : iso.replace(" ", "T") + "Z");
+      if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+
+    function formatPeriodHeader(period, day, daysInMonth) {
+      if (!period) return "Current Cycle";
+      const [y, m] = period.split("-").map(Number);
+      const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+      return `${monthName} 1–${daysInMonth || 30} · Day ${day || 1} of ${daysInMonth || 30} · MTD · accrual`;
+    }
+
+    function formatHandled(h) {
+      if (!h) return "";
+      const labels = {
+        email_sent: "Marked sent",
+        change_order: "Change order",
+        absorbed: "Absorbed",
+        snoozed: "Snoozed"
+      };
+      const label = labels[h.action] || h.action;
+      const dateStr = formatShortDate(h.created_at);
+      const reasonStr = h.reason ? ` (${h.reason})` : "";
+      return `${label}${reasonStr} · ${dateStr} by ${h.actor || "P."}`;
+    }
+
+    const ago = iso => {
+      if (!iso) return "never";
+      const d = new Date(iso.includes("T") ? iso : iso.replace(" ", "T") + "Z");
+      const m = Math.round((Date.now() - d.getTime()) / 60000);
+      if (m < 1) return "just now";
+      if (m < 60) return m + "m ago";
+      const hrs = Math.round(m / 60);
+      if (hrs < 48) return hrs + "h ago";
+      return Math.round(hrs / 24) + "d ago";
+    };
+
+    const isStale3d = iso => {
+      if (!iso) return false;
+      const d = new Date(iso.includes("T") ? iso : iso.replace(" ", "T") + "Z");
+      return (Date.now() - d.getTime()) > 3 * 86400_000;
+    };
+
+    let toastTimer;
+    function showToast(msg, isError = false) {
+      toast.textContent = msg;
+      toast.classList.toggle("error", isError);
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), isError ? 5000 : 2800);
+    }
+
+    // Topbar tools dropdown
+    const topbarMenuBtn = document.getElementById("topbarMenuBtn");
+    const topbarMenuDropdown = document.getElementById("topbarMenuDropdown");
+    function closeAllDropdowns() {
+      topbarMenuDropdown?.classList.remove("open");
+      topbarMenuBtn?.setAttribute("aria-expanded", "false");
+      document.querySelectorAll(".row-menu-dropdown.open").forEach(m => m.classList.remove("open"));
+    }
+    topbarMenuBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !topbarMenuDropdown.classList.contains("open");
+      closeAllDropdowns();
+      if (willOpen) {
+        topbarMenuDropdown.classList.add("open");
+        topbarMenuBtn.setAttribute("aria-expanded", "true");
+      }
+    });
+    document.getElementById("topbarSyncBtn")?.addEventListener("click", () => {
+      closeAllDropdowns();
+      document.getElementById("recomputeBtn")?.click();
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#topbarMenuAnchor") && !e.target.closest(".row-actions")) {
+        closeAllDropdowns();
+      }
+    });
+
+    // Theme toggle (defaults to Light #F5F6F8)
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    function applyTheme(theme) {
+      const t = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+      if (themeToggleBtn) themeToggleBtn.textContent = t === "dark" ? "Light mode" : "Dark mode";
+      localStorage.setItem("amc_theme", t);
+    }
+    applyTheme(localStorage.getItem("amc_theme") || "light");
+    themeToggleBtn?.addEventListener("click", () => {
+      const curr = document.documentElement.getAttribute("data-theme") || "light";
+      applyTheme(curr === "dark" ? "light" : "dark");
+      closeAllDropdowns();
+    });
+
+    // Margin Assist jump-to-brief action
+    document.getElementById("marginAssistBtn")?.addEventListener("click", () => {
+      const briefEl = document.getElementById("briefSection");
+      briefEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => document.getElementById("openModalBtn")?.focus(), 220);
+    });
+
+    // Sidebar navigation links
+    document.querySelectorAll(".sidebar-link[data-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-nav");
+        if (target === "changelog") {
+          openChangelogDrawer();
+          return;
+        }
+        if (target === "settings") {
+          openSettingsModal();
+          return;
+        }
+        document.querySelectorAll(".sidebar-link[data-nav]").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+        if (target === "overview") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (target === "clients") {
+          document.getElementById("clientsSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (target === "brief") {
+          document.getElementById("briefSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    });
+
+    // Hide-figures toggle
+    const hideBtn = document.getElementById("hideFiguresBtn");
+    function applyHideFigures(hidden) {
+      document.body.classList.toggle("hide-figures", hidden);
+      hideBtn.classList.toggle("active", hidden);
+      hideBtn.textContent = hidden ? "Show $" : "Hide $";
+      localStorage.setItem("amc_hide_figures", hidden ? "1" : "0");
+    }
+    applyHideFigures(localStorage.getItem("amc_hide_figures") === "1");
+    hideBtn?.addEventListener("click", () => {
+      applyHideFigures(!document.body.classList.contains("hide-figures"));
+      closeAllDropdowns();
+    });
+
+    // Table Sorting & Rendering
+    function sortClients(list) {
+      const mul = sortDir === "desc" ? -1 : 1;
+      return [...list].sort((a, b) => {
+        const diff = (a.unbilled_overage_usd - b.unbilled_overage_usd) * mul;
+        if (diff !== 0) return diff;
+        const projDiff = ((a.projected_unbilled_usd || 0) - (b.projected_unbilled_usd || 0)) * mul;
+        if (projDiff !== 0) return projDiff;
+        return ((a.projected_burn_pct || 0) - (b.projected_burn_pct || 0)) * mul;
+      });
+    }
+
+    document.getElementById("sortOverageTh").addEventListener("click", () => {
+      sortDir = sortDir === "desc" ? "asc" : "desc";
+      document.getElementById("sortOverageTh").textContent = `Overage $ ${sortDir === "desc" ? "↓" : "↑"}`;
+      renderTable();
+    });
+
+    function renderFilterCounts() {
+      const counts = { all: CLIENTS.length, "Over-Scope": 0, Watch: 0, Healthy: 0 };
+      CLIENTS.forEach(c => { if (counts[c.status] !== undefined) counts[c.status]++; });
+      document.querySelector('.filter-btn[data-filter="all"]').textContent = `All (${counts.all})`;
+      document.querySelector('.filter-btn[data-filter="Over-Scope"]').textContent = `Over-Scope (${counts["Over-Scope"]})`;
+      document.querySelector('.filter-btn[data-filter="Watch"]').textContent = `Watch (${counts.Watch})`;
+      document.querySelector('.filter-btn[data-filter="Healthy"]').textContent = `Healthy (${counts.Healthy})`;
+    }
+
+    function getTodayIso() {
+      return DASHBOARD?.computed_at ? String(DASHBOARD.computed_at).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    }
+
+    function hasEnoughDataForProjection(c) {
+      const dom = DASHBOARD?.day_of_month;
+      if (dom != null && dom < 7) return false;
+      if (c?.days_of_data != null && c.days_of_data < 7) return false;
+      return true;
+    }
+
+    function formatProjectedBurn(pct, c) {
+      if (!hasEnoughDataForProjection(c)) return "Not enough data";
+      if (pct == null || Number.isNaN(Number(pct))) return "—";
+      const n = Number(pct);
+      if (n > 200) return ">200%";
+      return `${Math.round(n * 10) / 10}%`;
+    }
+
+    function getProjectedUnbilled(projUsd, fallbackCurrentUsd, c) {
+      if (!hasEnoughDataForProjection(c)) return Math.max(0, Number(fallbackCurrentUsd) || 0);
+      return Math.max(0, Number(projUsd) || 0);
+    }
+
+    function formatRunOut(runOutDate, c) {
+      if (!hasEnoughDataForProjection(c)) return "<7 days logged";
+      if (!runOutDate) {
+        const proj = Number(c?.projected_burn_pct ?? 0);
+        if (proj >= 90 && proj <= 100) return "Near cap";
+        return "On pace";
+      }
+      const iso = String(runOutDate).slice(0, 10);
+      const today = getTodayIso();
+      return iso < today ? `Exceeded ${formatShortDate(runOutDate)}` : `Run-out ${formatShortDate(runOutDate)}`;
+    }
+
+    function computeTimelinePct(c) {
+      if (c?.timeline_pct != null) return Math.round(Number(c.timeline_pct));
+      if (c?.start_date && c?.end_date) {
+        const s = new Date(c.start_date + "T00:00:00Z").getTime();
+        const e = new Date(c.end_date + "T00:00:00Z").getTime();
+        const now = new Date(getTodayIso() + "T00:00:00Z").getTime();
+        if (e > s) return Math.max(0, Math.min(100, Math.round(((now - s) / (e - s)) * 100)));
+      }
+      return Math.min(100, Math.max(0, DASHBOARD?.month_elapsed_pct ?? 0));
+    }
+
+    function getClientWhyFlagged(c) {
+      if (c.why_flagged || c.flag_reason) return c.why_flagged || c.flag_reason;
+      const targetMargin = DASHBOARD?.kpis?.net_delivery_margin?.target_pct ?? 35;
+      const watchThresh = DASHBOARD?.watch_threshold ?? 80;
+      const marginVal = Number(c.margin ?? c.net_margin_pct ?? 0).toFixed(1);
+      if (c.billing_model === "fixed_fee") {
+        const b = Math.round(c.budget_pct ?? c.burn_pct ?? 0);
+        const t = computeTimelinePct(c);
+        return `Rule: Fixed-fee budget used (${b}%) exceeds timeline elapsed (${t}%) or net margin (${marginVal}%) is below ${targetMargin}% target.`;
+      }
+      if (c.billing_model === "tm") {
+        const r = Math.round(c.realization_pct ?? 100);
+        return `Rule: T&M realization (${r}%) below 90% target or net margin (${marginVal}%) below ${targetMargin}% target.`;
+      }
+      if (c.status === "Over-Scope") {
+        const overHrs = Math.max(0, Math.round((c.hoursUsed - c.hoursCap) * 10) / 10);
+        if (overHrs > 0) {
+          return `Rule: Hours used (${c.hoursUsed}h) exceeded ${c.hoursCap}h cap (+${overHrs}h over, ${c.burn_pct}% burn; projected ${formatProjectedBurn(c.projected_burn_pct, c)} EOM).`;
+        }
+        return `Rule: Projected EOM burn (${formatProjectedBurn(c.projected_burn_pct, c)}) exceeds 100% of ${c.hoursCap}h cap (${c.burn_pct}% used by day ${DASHBOARD?.day_of_month ?? 1}).`;
+      }
+      return `Rule: Burn (${c.burn_pct}%) reached ${watchThresh}% watch threshold or net margin (${marginVal}%) below ${targetMargin}% target.`;
+    }
+
+    function sanitizeBriefBullet(b, c) {
+      if (!c) return b;
+      if (c.billing_model === "fixed_fee" && /\bWatch at\b/i.test(b)) {
+        const bPct = Math.round(c.budget_pct ?? c.burn_pct ?? 0);
+        const tPct = computeTimelinePct(c);
+        const marginStr = Number(c.margin ?? 0).toFixed(1);
+        return `${c.name} (${bPct}% budget vs ${tPct}% timeline): ${c.hoursUsed} of ${c.hoursCap} hrs used; lifetime margin ${marginStr}%.`;
+      }
+      const hasZeroOver = /\+?0\s*hrs?\s*over\s*cap/i.test(b) || /\$0\s*unbilled\s*overage/i.test(b);
+      if (!hasZeroOver) return b;
+      const marginStr = Number(c.margin ?? 0).toFixed(1);
+      const projStr = formatProjectedBurn(c.projected_burn_pct, c);
+      const runOut = formatRunOut(c.run_out_date, c);
+      if (c.status !== "Healthy" || (c.projected_burn_pct ?? 0) > 100) {
+        return `${c.name} (${c.burn_pct}% of cap used, ${projStr} projected EOM): net margin at ${marginStr}% — ${runOut.toLowerCase()}.`;
+      }
+      return `${c.name} (${c.burn_pct}% of cap used): net margin at ${marginStr}%, pacing within scope.`;
+    }
+
+    function renderProjectionCell(c) {
+      if (c.billing_model === "fixed_fee") {
+        const b = Math.round(c.budget_pct ?? c.burn_pct ?? 0);
+        const t = computeTimelinePct(c);
+        const range = (c.start_date && c.end_date) ? `${formatShortDate(c.start_date)}–${formatShortDate(c.end_date)}` : `vs ${t}% timeline`;
+        return `<div class="proj-main num">${b}% budget vs ${t}% timeline</div><div class="proj-sub">${esc(range)}</div>`;
+      }
+      if (c.billing_model === "tm") {
+        const worked = c.worked_hours ?? c.hoursUsed ?? 0;
+        const r = c.realization_pct != null ? Number(c.realization_pct).toFixed(1) : (c.billed_hours != null && worked > 0 ? ((c.billed_hours / worked) * 100).toFixed(1) : "100.0");
+        const sub = c.billed_hours != null ? `${c.billed_hours} / ${worked}h billed` : `${worked}h worked`;
+        return `<div class="proj-main num">${r}% realization · no cap</div><div class="proj-sub">${esc(sub)}</div>`;
+      }
+      if (!hasEnoughDataForProjection(c)) {
+        return `<div class="proj-main">Not enough data</div><div class="proj-sub">&lt;7 days logged</div>`;
+      }
+      const projStr = formatProjectedBurn(c.projected_burn_pct ?? c.burn_pct ?? 0, c);
+      const runOut = formatRunOut(c.run_out_date, c);
+      return `<div class="proj-main num">${esc(projStr)} EOM</div><div class="proj-sub">${esc(runOut)}</div>`;
+    }
+
+    function renderClientRow(c) {
+      const isTm = c.billing_model === "tm";
+      const isFixed = c.billing_model === "fixed_fee";
+      const pct = (!isTm && c.hoursCap > 0) ? Math.round((c.hoursUsed / c.hoursCap) * 100) : (c.realization_pct ?? 100);
+      const barWidth = Math.min(pct, 100);
+      const elapsedPct = isFixed ? computeTimelinePct(c) : Math.min(100, Math.max(0, DASHBOARD?.month_elapsed_pct ?? 0));
+      const rowClasses = [
+        c.id === selectedId ? "selected" : "",
+        c.status === "Over-Scope" ? "row-overscope" : ""
+      ].filter(Boolean).join(" ");
+      const modelLabel = isFixed ? "Fixed-Fee" : isTm ? "T&M" : "Retainer";
+      const handledHtml = c.handled_state ? `<div class="handled-tag">${esc(formatHandled(c.handled_state))}</div>` : "";
+      const projUnbilled = getProjectedUnbilled(c.projected_unbilled_usd, c.unbilled_overage_usd, c);
+      const hasProjOverage = !isTm && projUnbilled > c.unbilled_overage_usd;
+      const overageCellHtml = hasProjOverage
+        ? `<div class="proj-main sensitive-figure num">~${formatUSD(projUnbilled)} EOM</div><div class="proj-sub sensitive-figure num">${formatUSD(c.unbilled_overage_usd)} now</div>`
+        : `<div class="proj-main sensitive-figure num">${formatUSD(c.unbilled_overage_usd)}</div>`;
+      const capSub = isTm ? "No cap (T&M)" : isFixed ? "Fixed fee" : `${c.hoursCap}h cap`;
+      const hoursText = isTm ? `${c.hoursUsed} hrs worked` : `${c.hoursUsed} / ${c.hoursCap} hrs (${pct}%)`;
+      const whyBtn = c.status !== "Healthy"
+        ? `<button class="why-icon-btn" type="button" data-why-flagged="${esc(c.id)}" title="Why flagged?" aria-label="Why ${esc(c.name)} was flagged">ⓘ</button>`
+        : "";
+      const marginSub = isFixed ? `<div class="proj-sub">lifetime margin</div>` : "";
+
+      return `
+        <tr class="${rowClasses}" data-id="${esc(c.id)}" tabindex="0" aria-selected="${c.id === selectedId}">
+          <td>
+            <div class="client-name">${esc(c.name)}</div>
+            <div class="client-sub">${esc(c.pod || "Active")} · ${modelLabel}</div>
+            ${handledHtml}
+          </td>
+          <td>
+            <div class="sensitive-figure num">${formatUSD(c.retainer)}</div>
+            <div class="proj-sub">${esc(capSub)}</div>
+          </td>
+          <td class="hours-wrap">
+            <div class="hours-text num">${esc(hoursText)}</div>
+            <div class="progress-track" title="Vertical tick = ${elapsedPct}% elapsed">
+              <div class="progress-fill" style="width: ${barWidth}%; background: ${progressColor(pct, isTm ? 0 : c.projected_burn_pct, c)};"></div>
+              <div class="today-marker" style="left: ${elapsedPct}%;"></div>
+            </div>
+          </td>
+          <td>${renderProjectionCell(c)}</td>
+          <td>${overageCellHtml}</td>
+          <td>
+            <button class="margin-btn sensitive-figure num" type="button" data-calc-client="${esc(c.id)}" title="Click for margin calculation breakdown">${Number(c.margin).toFixed(1)}%</button>
+            ${marginSub}
+          </td>
+          <td>
+            <div class="status-cell">
+              <span class="status-pill ${statusClass(c.status)}">${esc(c.status)}</span>
+              ${whyBtn}
+            </div>
+          </td>
+          <td>
+            <div class="row-actions">
+              <button class="act-btn primary" type="button" data-row-action="email" data-client="${esc(c.id)}">Draft email</button>
+              <button class="row-more-btn" type="button" data-row-menu="${esc(c.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${esc(c.name)}">⋯</button>
+              <div class="row-menu-dropdown" role="menu">
+                <button class="row-menu-item" type="button" role="menuitem" data-row-action="change_order" data-client="${esc(c.id)}">Change order</button>
+                <button class="row-menu-item" type="button" role="menuitem" data-row-action="absorbed" data-client="${esc(c.id)}">Absorb</button>
+                <button class="row-menu-item" type="button" role="menuitem" data-row-action="snoozed" data-client="${esc(c.id)}">Snooze</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderTable() {
+      renderFilterCounts();
+      if (!API.live && CLIENTS.length === 0) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="8">Loading client margin data…</td></tr>`;
+        return;
+      }
+      const sorted = sortClients(CLIENTS);
+      if (activeFilter === "all") {
+        const attention = sorted.filter(c => c.status !== "Healthy");
+        const healthy = sorted.filter(c => c.status === "Healthy");
+        let html = attention.map(renderClientRow).join("");
+        if (healthy.length > 0) {
+          html += `
+            <tr class="collapse-row" id="toggleHealthyRow">
+              <td colspan="8">${healthy.length} healthy ${healthyExpanded ? "▾" : "▸"}</td>
+            </tr>
+          `;
+          if (healthyExpanded) html += healthy.map(renderClientRow).join("");
+        }
+        tbody.innerHTML = html || `<tr class="empty-row"><td colspan="8">No active clients this cycle.</td></tr>`;
+      } else {
+        const rows = sorted.filter(c => c.status === activeFilter);
+        tbody.innerHTML = rows.map(renderClientRow).join("") || `<tr class="empty-row"><td colspan="8">No ${esc(activeFilter)} clients this cycle.</td></tr>`;
+      }
+    }
+
+    function buildClientDraft(client) {
+      const pct = client.hoursCap > 0 ? Math.round((client.hoursUsed / client.hoursCap) * 100) : 0;
+      const over = Math.max(0, Math.round((client.hoursUsed - client.hoursCap) * 10) / 10);
+      if (over > 0) {
+        return `Hi team,\n\nQuick scope check on this month's retainer for ${client.name}. We've logged ${client.hoursUsed} hours against the ${client.hoursCap}-hour cap (${over} hours over).\n\nCould we find 15 minutes this week to align on either a change order for the additional hours or re-prioritizing the remaining sprint backlog?\n\nBest regards,`;
+      }
+      return `Hi team,\n\nHeads-up on this month's retainer pacing for ${client.name}: we're at ${pct}% of the ${client.hoursCap}-hour cap (${client.hoursUsed} hours used, projecting ${formatProjectedBurn(client.projected_burn_pct, client)} by month-end).\n\nCan we confirm priorities for the rest of the cycle so we stay within scope or agree on any extension in advance?\n\nBest regards,`;
+    }
+
+    function openEmailModalForClient(client) {
+      if (!client) return;
+      selectedId = client.id;
+      const draft = (DASHBOARD?.brief?.email && DASHBOARD.brief.email.client_id === client.id)
+        ? DASHBOARD.brief.email.body
+        : buildClientDraft(client);
+      originalAiDraft = draft;
+      document.getElementById("emailTo").value = client.email || "";
+      document.getElementById("emailSubject").value = `${client.name} — Monthly Retainer Scope & Alignment`;
+      document.getElementById("emailBody").value = draft;
+      updateMailtoAndDiff();
+      emailModal.classList.add("open");
+      setTimeout(() => document.getElementById("emailTo").focus(), 50);
+    }
+
+    function getClientFallbackData(c) {
+      const cb = c.calc_breakdown || {};
+      const byPerson = (cb.by_person && cb.by_person.length)
+        ? [...cb.by_person].sort((a, b) => (b.hours || 0) - (a.hours || 0))
+        : [
+            { user_id: "u0", hours: Math.round(c.hoursUsed * 0.42 * 10) / 10, hourly_cost_usd: 195, cost_usd: Math.round(c.hoursUsed * 0.42 * 195) },
+            { user_id: "u1", hours: Math.round(c.hoursUsed * 0.33 * 10) / 10, hourly_cost_usd: 190, cost_usd: Math.round(c.hoursUsed * 0.33 * 190) },
+            { user_id: "u2", hours: Math.round(c.hoursUsed * 0.25 * 10) / 10, hourly_cost_usd: 185, cost_usd: Math.round(c.hoursUsed * 0.25 * 185) }
+          ];
+      const invoiceIds = (cb.invoice_ids && cb.invoice_ids.length)
+        ? cb.invoice_ids
+        : [`INV-${(DASHBOARD?.period_month || "2026-12").replace("-", "")}-${c.id.slice(0, 3).toUpperCase()}`];
+      const taskTemplates = {
+        apex: [
+          { name: "Core feature delivery", hours: Math.round(c.hoursUsed * 0.48 * 10) / 10, out_of_scope: false },
+          { name: "SSO revision (unplanned)", hours: Math.max(14, Math.round((c.overage_hours || c.hoursUsed * 0.14) * 0.6 * 10) / 10), out_of_scope: true },
+          { name: "Billing webhook rework", hours: Math.max(10, Math.round((c.overage_hours || c.hoursUsed * 0.1) * 0.4 * 10) / 10), out_of_scope: true }
+        ],
+        northstar: [
+          { name: "Compliance workflow sprint", hours: Math.round(c.hoursUsed * 0.52 * 10) / 10, out_of_scope: false },
+          { name: "Ad-hoc audit export", hours: Math.max(10, Math.round((c.overage_hours || 12) * 0.65 * 10) / 10), out_of_scope: true },
+          { name: "Executive reporting deck", hours: Math.max(6, Math.round((c.overage_hours || 8) * 0.35 * 10) / 10), out_of_scope: true }
+        ]
+      };
+      const topTasks = (c.top_tasks && c.top_tasks.length) ? c.top_tasks : (taskTemplates[c.id] || [
+        { name: "Retainer sprint delivery", hours: Math.round(c.hoursUsed * 0.55 * 10) / 10, out_of_scope: false },
+        { name: "QA & release support", hours: Math.round(c.hoursUsed * 0.28 * 10) / 10, out_of_scope: false },
+        { name: "Unplanned stakeholder requests", hours: Math.round(c.hoursUsed * 0.17 * 10) / 10, out_of_scope: (c.overage_hours || 0) > 0 || c.status !== "Healthy" }
+      ]);
+      const oosTasks = (c.out_of_scope_tasks && c.out_of_scope_tasks.length)
+        ? c.out_of_scope_tasks
+        : topTasks.filter(t => t.out_of_scope);
+      const weeks = (c.weekly_hours && c.weekly_hours.length)
+        ? c.weekly_hours
+        : [
+            { label: "W-3", hours: Math.round((c.hoursCap || c.hoursUsed) * 0.22) },
+            { label: "W-2", hours: Math.round((c.hoursCap || c.hoursUsed) * 0.25) },
+            { label: "W-1", hours: Math.round(c.hoursUsed * 0.48) },
+            { label: "This wk", hours: Math.round(c.hoursUsed * 0.52) }
+          ];
+      const overageRate = c.overage_rate_usd ?? cb.overage_rate_usd ?? 175;
+      const rollover = c.rollover_policy || "No rollover (use-it-or-lose-it)";
+      const renewal = c.renewal_date || c.end_date || "2027-03-31";
+      return { cb, byPerson, invoiceIds, topTasks, oosTasks, weeks, overageRate, rollover, renewal };
+    }
+
+    function formatPersonName(p) {
+      return p.user_name || p.user_id || "Unknown";
+    }
+
+    function renderDrawerSections(c) {
+      const f = getClientFallbackData(c);
+      const isFixed = c.billing_model === "fixed_fee";
+      const rev = f.cb.revenue_usd ?? c.retainer;
+      const mtdCost = f.cb.loaded_cost_usd ?? c.loadedCost;
+      const projCost = f.cb.projected_eom_cost_usd ?? c.projected_eom_cost_usd ?? mtdCost;
+      const marginPct = Number(f.cb.projected_margin_pct ?? c.margin).toFixed(1);
+      const mtdMarginVal = f.cb.mtd_prorated_margin_pct ?? c.mtd_prorated_margin_pct;
+      const mtdMarginText = mtdMarginVal != null ? `${Number(mtdMarginVal).toFixed(1)}%` : `${marginPct}%`;
+      const topPeople = (c.top_people && c.top_people.length) ? c.top_people : f.byPerson;
+
+      // 1. Calc breakdown
+      const costLabel = isFixed ? "projected total cost" : "projected EOM cost";
+      const marginLabel = isFixed ? "lifetime margin" : "Projected EOM margin";
+      const subLine = isFixed
+        ? `Cost to date: <span class="sensitive-figure">${formatUSD(mtdCost)}</span> &middot; Tracked on lifetime margin`
+        : `MTD cost: <span class="sensitive-figure">${formatUSD(mtdCost)}</span> &middot; MTD pro-rated margin: <span class="sensitive-figure">${mtdMarginText}</span>`;
+      document.getElementById("drawerCalcSection").innerHTML = `
+        <div style="font-size: 12px; font-weight: 600;">Calculation Breakdown</div>
+        <div style="font-size: 12px; color: var(--text-secondary);">
+          <span class="sensitive-figure"><strong>${formatUSD(rev)}</strong></span> (${esc(f.invoiceIds.join(", "))})
+          &minus; <span class="sensitive-figure"><strong>${formatUSD(projCost)}</strong></span> ${costLabel}
+          = <span class="sensitive-figure"><strong>${marginPct}% ${marginLabel}</strong></span>
+        </div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+          ${subLine}
+        </div>
+        <table class="mini-table">
+          <thead><tr><th>Person</th><th>Hours</th><th>Rate</th><th>Cost</th></tr></thead>
+          <tbody>
+            ${f.byPerson.slice(0, 4).map(p => `
+              <tr>
+                <td>
+                  <strong>${esc(formatPersonName(p))}</strong>
+                  ${p.role ? `<div class="client-sub">${esc(p.role)}</div>` : ""}
+                </td>
+                <td>${p.hours} hrs</td>
+                <td class="sensitive-figure">${p.hourly_cost_usd != null ? `${formatUSD(p.hourly_cost_usd)}/hr` : "—"}</td>
+                <td class="sensitive-figure"><strong>${formatUSD(p.cost_usd)}</strong></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+
+      // 2. Top 3 tasks + Top 3 people
+      document.getElementById("drawerDriversSection").innerHTML = `
+        <div style="font-size: 12px; font-weight: 600;">Top Drivers (Tasks &amp; People)</div>
+        <div class="drawer-split">
+          <div>
+            <div class="field-label">Top 3 Tasks</div>
+            <div class="drawer-list">
+              ${f.topTasks.slice(0, 3).map(t => `
+                <div class="drawer-list-row">
+                  <span>${esc(t.name)}</span>
+                  <strong class="num">${t.hours}h</strong>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="field-label">Top 3 People</div>
+            <div class="drawer-list">
+              ${topPeople.slice(0, 3).map(p => `
+                <div class="drawer-list-row">
+                  <span><strong>${esc(formatPersonName(p))}</strong>${p.role ? ` <span class="client-sub" style="display:inline;">· ${esc(p.role)}</span>` : ""}</span>
+                  <span class="num" style="white-space:nowrap;"><span class="sensitive-figure" style="color:var(--text-muted); margin-right:6px;">${p.hourly_cost_usd != null ? `${formatUSD(p.hourly_cost_usd)}/hr` : "—"}</span><strong>${p.hours}h</strong></span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+
+      // 3. Out-of-scope tasks
+      document.getElementById("drawerOosSection").innerHTML = `
+        <div style="font-size: 12px; font-weight: 600;">Out-of-Scope Tasks</div>
+        <div class="drawer-list">
+          ${f.oosTasks.length
+            ? f.oosTasks.map(t => `
+                <div class="drawer-list-row">
+                  <span>${esc(t.name)}</span>
+                  <strong class="num" style="color: var(--red);">${t.hours} hrs</strong>
+                </div>
+              `).join("")
+            : `<div style="font-size: 12px; color: var(--text-muted);">No out-of-scope tasks tagged this cycle.</div>`}
+        </div>
+      `;
+
+      // 4. Last 4 weeks of hours (only chart on the page)
+      const maxWk = Math.max(1, ...f.weeks.map(w => Number(w.hours) || 0));
+      document.getElementById("drawerWeeksSection").innerHTML = `
+        <div style="font-size: 12px; font-weight: 600;">Last 4 Weeks of Hours</div>
+        <div class="week-bars">
+          ${f.weeks.slice(-4).map(w => {
+            const h = Math.round((Number(w.hours) / maxWk) * 100);
+            return `
+              <div class="week-bar-col">
+                <span class="week-bar-val">${w.hours}h</span>
+                <div class="week-bar-track"><div class="week-bar-fill" style="height: ${Math.max(8, h)}%;"></div></div>
+                <span class="week-bar-lbl">${esc(w.label)}</span>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+
+      // 5. Contract terms
+      const capTerm = c.billing_model === "tm"
+        ? "No cap (T&M)"
+        : c.billing_model === "fixed_fee"
+          ? `${c.hoursCap} hrs (fixed budget)`
+          : `${c.hoursCap} hrs / mo`;
+      const termWindowLabel = c.billing_model === "fixed_fee" ? "Project Window" : "Renewal Date";
+      const termWindowVal = (c.billing_model === "fixed_fee" && c.start_date && c.end_date)
+        ? `${formatShortDate(c.start_date)} – ${formatShortDate(c.end_date)}`
+        : f.renewal;
+      document.getElementById("drawerTermsSection").innerHTML = `
+        <div style="font-size: 12px; font-weight: 600;">Contract Terms</div>
+        <div class="drawer-kv">
+          <div class="drawer-kv-item"><span class="drawer-kv-k">Hours Cap</span><span class="drawer-kv-v num">${esc(capTerm)}</span></div>
+          <div class="drawer-kv-item"><span class="drawer-kv-k">Overage Rate</span><span class="drawer-kv-v num sensitive-figure">${formatUSD(f.overageRate)} / hr</span></div>
+          <div class="drawer-kv-item"><span class="drawer-kv-k">Rollover</span><span class="drawer-kv-v">${esc(f.rollover)}</span></div>
+          <div class="drawer-kv-item"><span class="drawer-kv-k">${termWindowLabel}</span><span class="drawer-kv-v num">${esc(termWindowVal)}</span></div>
+        </div>
+      `;
+
+      // 6. Action & email history (immediate handled_state + async changelog)
+      const histEl = document.getElementById("drawerHistorySection");
+      const immediate = c.handled_state
+        ? `<div class="drawer-list-row"><span>${esc(formatHandled(c.handled_state))}</span><span class="client-sub">${ago(c.handled_state.created_at)}</span></div>`
+        : `<div style="font-size: 12px; color: var(--text-muted);">Loading action &amp; email history…</div>`;
+      histEl.innerHTML = `<div style="font-size: 12px; font-weight: 600;">Action &amp; Email History</div><div class="drawer-list" id="drawerHistoryList">${immediate}</div>`;
+      loadClientHistory(c);
+    }
+
+    async function loadClientHistory(c) {
+      const listEl = document.getElementById("drawerHistoryList");
+      if (!listEl) return;
+      try {
+        const r = await API.call("/api/changelog");
+        const entries = (r.entries || []).filter(e => e.entity_id === c.id);
+        if (entries.length) {
+          listEl.innerHTML = entries.slice(0, 6).map(e => {
+            const labelMap = { email_sent: "Marked sent", absorbed: "Absorbed", snoozed: "Snoozed", change_order: "Change order", client_config: "Billing updated" };
+            const lbl = labelMap[e.action] || e.action;
+            const reason = e.reason ? ` (${e.reason})` : "";
+            return `<div class="drawer-list-row"><span>${esc(lbl)}${esc(reason)} by ${esc(e.actor || "P.")}</span><span class="client-sub">${ago(e.created_at)}</span></div>`;
+          }).join("");
+        } else if (!c.handled_state) {
+          listEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted);">No actions or emails logged for this client yet.</div>`;
+        }
+      } catch {
+        if (!c.handled_state) {
+          listEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted);">No actions or emails logged for this client yet.</div>`;
+        }
+      }
+    }
+
+    function openDrawer(client) {
+      if (!client) return;
+      selectedId = client.id;
+      const modelDisplay = client.billing_model === "fixed_fee" ? "Fixed-Fee" : client.billing_model === "tm" ? "T&M" : "Retainer";
+      document.getElementById("drawerClientName").textContent = client.name;
+      document.getElementById("drawerClientPod").textContent = `${client.pod || "Active"} · ${modelDisplay}`;
+      document.getElementById("drawerRetainer").textContent = formatUSD(client.retainer);
+      document.getElementById("drawerMargin").textContent = Number(client.margin).toFixed(1) + "%";
+      document.getElementById("drawerHours").textContent = client.billing_model === "tm" ? `${client.hoursUsed} hrs (no cap)` : `${client.hoursUsed} / ${client.hoursCap}`;
+      document.getElementById("drawerProjected").textContent = client.billing_model === "fixed_fee"
+        ? `${Math.round(client.budget_pct ?? client.burn_pct ?? 0)}% budget vs ${computeTimelinePct(client)}% timeline`
+        : client.billing_model === "tm"
+          ? `${Math.round(client.realization_pct ?? 100)}% realization`
+          : formatProjectedBurn(client.projected_burn_pct ?? client.burn_pct, client);
+      document.getElementById("drawerNote").textContent = client.note;
+      document.getElementById("editBillingModel").value = client.billing_model || "retainer";
+      document.getElementById("editOverageRate").value = client.overage_rate_usd ?? client.calc_breakdown?.overage_rate_usd ?? 175;
+      document.getElementById("editStartDate").value = client.start_date || "";
+      document.getElementById("editEndDate").value = client.end_date || "";
+      document.getElementById("fixedFeeDatesRow").style.display = client.billing_model === "fixed_fee" ? "grid" : "none";
+      renderDrawerSections(client);
+      clientDrawer.classList.add("open");
+      drawerBackdrop.classList.add("open");
+    }
+
+    document.getElementById("editBillingModel").addEventListener("change", (e) => {
+      document.getElementById("fixedFeeDatesRow").style.display = e.target.value === "fixed_fee" ? "grid" : "none";
+    });
+
+    function closeDrawer() {
+      clientDrawer.classList.remove("open");
+      drawerBackdrop.classList.remove("open");
+    }
+    document.getElementById("closeDrawerBtn").addEventListener("click", closeDrawer);
+    drawerBackdrop.addEventListener("click", closeDrawer);
+    document.getElementById("drawerDraftBtn").addEventListener("click", () => {
+      const c = CLIENTS.find(x => x.id === selectedId);
+      closeDrawer();
+      openEmailModalForClient(c);
+    });
+
+    document.getElementById("saveClientConfigBtn").addEventListener("click", async () => {
+      if (!selectedId) return;
+      const btn = document.getElementById("saveClientConfigBtn");
+      btn.disabled = true;
+      try {
+        const bm = document.getElementById("editBillingModel").value;
+        const rateVal = document.getElementById("editOverageRate").value;
+        await API.call(`/api/clients/${encodeURIComponent(selectedId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            billing_model: bm,
+            overage_rate_usd: rateVal === "" ? null : Number(rateVal),
+            start_date: document.getElementById("editStartDate").value || null,
+            end_date: document.getElementById("editEndDate").value || null,
+            actor: getActor()
+          })
+        });
+        await hydrate();
+        const updated = CLIENTS.find(x => x.id === selectedId);
+        if (updated) openDrawer(updated);
+        showToast("Client billing settings saved.");
+      } catch (e) {
+        showToast("Save failed: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Row actions & table clicks
+    async function postClientAction(clientId, action, reason = null) {
+      await API.call(`/api/clients/${encodeURIComponent(clientId)}/action`, {
+        method: "POST",
+        body: JSON.stringify({ action, reason, actor: getActor() })
+      });
+      await hydrate();
+    }
+
+    tbody.addEventListener("click", async (e) => {
+      if (e.target.closest("#toggleHealthyRow")) {
+        healthyExpanded = !healthyExpanded;
+        renderTable();
+        return;
+      }
+      const whyBtn = e.target.closest("[data-why-flagged]");
+      if (whyBtn) {
+        e.stopPropagation();
+        const c = CLIENTS.find(x => x.id === whyBtn.dataset.whyFlagged);
+        if (c) {
+          openCalcModal(
+            `${c.name} — Why Flagged (${c.status})`,
+            "Deterministic status rule evaluation",
+            `<div class="drawer-note">${esc(getClientWhyFlagged(c))}</div>`
+          );
+        }
+        return;
+      }
+      const calcBtn = e.target.closest("[data-calc-client]");
+      if (calcBtn) {
+        e.stopPropagation();
+        openCalcForClient(calcBtn.dataset.calcClient);
+        return;
+      }
+      const rowMenuBtn = e.target.closest("[data-row-menu]");
+      if (rowMenuBtn) {
+        e.stopPropagation();
+        const menu = rowMenuBtn.parentElement?.querySelector(".row-menu-dropdown");
+        const willOpen = menu && !menu.classList.contains("open");
+        closeAllDropdowns();
+        if (willOpen && menu) {
+          const rect = rowMenuBtn.getBoundingClientRect();
+          menu.style.top = `${Math.round(rect.bottom + 4)}px`;
+          menu.style.left = `${Math.max(8, Math.round(rect.right - 144))}px`;
+          menu.classList.add("open");
+          rowMenuBtn.setAttribute("aria-expanded", "true");
+        }
+        return;
+      }
+      const actBtn = e.target.closest("[data-row-action]");
+      if (actBtn) {
+        e.stopPropagation();
+        closeAllDropdowns();
+        const cid = actBtn.dataset.client;
+        const act = actBtn.dataset.rowAction;
+        const client = CLIENTS.find(c => c.id === cid);
+        if (act === "email") {
+          openEmailModalForClient(client);
+        } else if (act === "absorbed") {
+          absorbTargetId = cid;
+          document.getElementById("absorbClientInfo").textContent = `${client?.name || cid} · ${formatUSD(client?.unbilled_overage_usd || 0)} overage`;
+          document.getElementById("absorbReasonInput").value = "";
+          absorbModal.classList.add("open");
+          setTimeout(() => document.getElementById("absorbReasonInput").focus(), 50);
+        } else {
+          try {
+            await postClientAction(cid, act);
+            showToast(act === "change_order" ? "Marked change order." : "Snoozed for this cycle.");
+          } catch (err) {
+            showToast("Action failed: " + err.message, true);
+          }
+        }
+        return;
+      }
+      const tr = e.target.closest("tr[data-id]");
+      if (!tr) return;
+      const client = CLIENTS.find(c => c.id === tr.dataset.id);
+      if (client) {
+        openDrawer(client);
+        renderTable();
+      }
+    });
+
+    tbody.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr[data-id]")) {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
+
+    // Absorb modal
+    function closeAbsorbModal() { absorbModal.classList.remove("open"); }
+    document.getElementById("closeAbsorbBtn").addEventListener("click", closeAbsorbModal);
+    document.getElementById("cancelAbsorbBtn").addEventListener("click", closeAbsorbModal);
+    absorbModal.addEventListener("click", e => { if (e.target === absorbModal) closeAbsorbModal(); });
+    document.getElementById("confirmAbsorbBtn").addEventListener("click", async () => {
+      const reason = document.getElementById("absorbReasonInput").value.trim();
+      if (!reason) return showToast("Enter a reason for absorbing this overage.", true);
+      try {
+        await postClientAction(absorbTargetId, "absorbed", reason);
+        closeAbsorbModal();
+        showToast("Marked absorbed with reason.");
+      } catch (e) {
+        showToast("Failed: " + e.message, true);
+      }
+    });
+
+    // Filter tabs
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderTable();
+      });
+    });
+
+    // Sync & Recompute
+    document.getElementById("recomputeBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("recomputeBtn");
+      if (btn.getAttribute("aria-busy") === "true") return;
+      btn.setAttribute("aria-busy", "true");
+      btn.textContent = "Recomputing…";
+      try {
+        await API.call("/api/sync", { method: "POST" });
+        await hydrate();
+        showToast("Connectors synced & metrics recomputed.");
+      } catch (e) {
+        showToast("Recompute failed: " + e.message, true);
+      } finally {
+        btn.removeAttribute("aria-busy");
+        btn.textContent = "Sync & Recompute";
+      }
+    });
+
+    // Calc Breakdown Modal
+    function openCalcModal(title, formula, bodyHtml) {
+      document.getElementById("calcModalTitle").textContent = title;
+      document.getElementById("calcModalFormula").textContent = formula;
+      document.getElementById("calcModalBody").innerHTML = bodyHtml;
+      calcModal.classList.add("open");
+    }
+    function closeCalcModal() { calcModal.classList.remove("open"); }
+    document.getElementById("closeCalcBtn").addEventListener("click", closeCalcModal);
+    document.getElementById("doneCalcBtn").addEventListener("click", closeCalcModal);
+    calcModal.addEventListener("click", e => { if (e.target === calcModal) closeCalcModal(); });
+
+    function renderPersonTable(byPerson) {
+      if (!byPerson || !byPerson.length) return `<div class="triage-empty">No time entries logged this period.</div>`;
+      return `
+        <table class="mini-table">
+          <thead><tr><th>Person</th><th>Hours</th><th>Loaded Rate</th><th>Cost</th></tr></thead>
+          <tbody>
+            ${byPerson.map(p => `
+              <tr>
+                <td>
+                  <strong>${esc(formatPersonName(p))}</strong>
+                  ${p.role ? `<div class="client-sub">${esc(p.role)}</div>` : ""}
+                </td>
+                <td>${p.hours} hrs</td>
+                <td class="sensitive-figure">${p.hourly_cost_usd != null ? `${formatUSD(p.hourly_cost_usd)}/hr` : "—"}</td>
+                <td class="sensitive-figure"><strong>${formatUSD(p.cost_usd)}</strong></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function openCalcForClient(clientId) {
+      const c = CLIENTS.find(x => x.id === clientId);
+      if (!c) return;
+      const cb = c.calc_breakdown || {};
+      const isFixed = c.billing_model === "fixed_fee";
+      const projCost = cb.projected_eom_cost_usd ?? c.projected_eom_cost_usd ?? cb.loaded_cost_usd ?? c.loadedCost;
+      const mtdMargin = cb.mtd_prorated_margin_pct ?? c.mtd_prorated_margin_pct;
+      const lifetimeMargin = Number(cb.projected_margin_pct ?? c.margin).toFixed(1);
+      const html = `
+        <div class="drawer-metrics">
+          <div class="drawer-stat"><div class="drawer-stat-label">Revenue</div><div class="drawer-stat-val num sensitive-figure">${formatUSD(cb.revenue_usd ?? c.retainer)}</div></div>
+          <div class="drawer-stat"><div class="drawer-stat-label">${isFixed ? "Projected Total Cost" : "Projected EOM Cost"}</div><div class="drawer-stat-val num sensitive-figure">${formatUSD(projCost)}</div></div>
+          <div class="drawer-stat"><div class="drawer-stat-label">${isFixed ? "Cost to Date" : "MTD Loaded Cost"}</div><div class="drawer-stat-val num sensitive-figure">${formatUSD(cb.loaded_cost_usd ?? c.loadedCost)}</div></div>
+          ${isFixed
+            ? `<div class="drawer-stat"><div class="drawer-stat-label">Lifetime Margin</div><div class="drawer-stat-val num sensitive-figure">${lifetimeMargin}%</div></div>`
+            : `<div class="drawer-stat"><div class="drawer-stat-label">MTD Pro-Rated Margin</div><div class="drawer-stat-val num sensitive-figure">${mtdMargin != null ? Number(mtdMargin).toFixed(1) + "%" : "—"}</div></div>`
+          }
+        </div>
+        <div class="field-label" style="margin-top: 4px;">Hours &times; Loaded Rate Breakdown (${isFixed ? "Project" : "MTD"})</div>
+        ${renderPersonTable(cb.by_person)}
+      `;
+      openCalcModal(`${c.name} — ${isFixed ? "Lifetime Margin Breakdown" : "Projected EOM Margin Breakdown"}`, isFixed ? "(Revenue - Projected Total Cost) / Revenue" : "(Revenue - Projected EOM Cost) / Revenue", html);
+    }
+
+    document.querySelectorAll(".kpi-card[data-kpi]").forEach(card => {
+      card.addEventListener("click", () => {
+        if (!DASHBOARD?.kpis) return;
+        const key = card.dataset.kpi;
+        const k = DASHBOARD.kpis[key];
+        const cb = k?.calc_breakdown || {};
+        if (key === "monthly_retainer_revenue") {
+          const rows = (cb.clients || []).map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.billing_model)}</td><td class="sensitive-figure"><strong>${formatUSD(c.revenue_usd)}</strong></td></tr>`).join("");
+          openCalcModal("Monthly Revenue Breakdown", cb.formula || "Sum of active client revenue", `<table class="mini-table"><thead><tr><th>Client</th><th>Model</th><th>Revenue</th></tr></thead><tbody>${rows}</tbody></table>`);
+        } else if (key === "net_delivery_margin") {
+          openCalcModal("Projected EOM Margin Breakdown", cb.formula || "(Revenue - Projected EOM Cost) / Revenue", `
+            <div class="drawer-metrics">
+              <div class="drawer-stat"><div class="drawer-stat-label">Total Revenue</div><div class="drawer-stat-val num sensitive-figure">${formatUSD(cb.revenue_usd)}</div></div>
+              <div class="drawer-stat"><div class="drawer-stat-label">Projected EOM Cost</div><div class="drawer-stat-val num sensitive-figure">${formatUSD(cb.projected_eom_cost_usd ?? cb.loaded_cost_usd)}</div></div>
+              <div class="drawer-stat"><div class="drawer-stat-label">MTD Loaded Cost</div><div class="drawer-stat-val num sensitive-figure">${formatUSD(cb.loaded_cost_usd)}</div></div>
+              <div class="drawer-stat"><div class="drawer-stat-label">MTD Pro-Rated Margin</div><div class="drawer-stat-val num sensitive-figure">${cb.mtd_prorated_margin_pct != null ? Number(cb.mtd_prorated_margin_pct).toFixed(1) + "%" : "—"}</div></div>
+            </div>
+            ${cb.mtd_note ? `<div style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">${esc(cb.mtd_note)}</div>` : ""}
+            ${renderPersonTable(cb.by_person)}
+          `);
+        } else if (key === "unbilled_scope_creep") {
+          const rows = (cb.clients || []).map(c => {
+            const clientObj = CLIENTS.find(x => x.id === c.id);
+            const rate = c.overage_rate_usd ?? clientObj?.overage_rate_usd ?? 175;
+            const projVal = getProjectedUnbilled(c.projected_unbilled_usd, c.unbilled_overage_usd, clientObj);
+            return `<tr><td>${esc(c.name)}</td><td>${c.overage_hours} hrs</td><td class="sensitive-figure">${formatUSD(rate)}/hr</td><td class="sensitive-figure">${formatUSD(c.unbilled_overage_usd)}</td><td class="sensitive-figure">~${formatUSD(projVal)}</td></tr>`;
+          }).join("");
+          openCalcModal("Unbilled Scope Creep Breakdown", cb.formula || "max(0, Hours Used - Cap) * Overage Rate", rows ? `<table class="mini-table"><thead><tr><th>Client</th><th>Overage</th><th>Rate</th><th>Now</th><th>EOM Est.</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="triage-empty">No unbilled overage this cycle.</div>`);
+        } else if (key === "team_utilization") {
+          openCalcModal("Team Utilization Breakdown", cb.formula || "Billable Hours / Available Hours", `
+            <div class="drawer-metrics">
+              <div class="drawer-stat"><div class="drawer-stat-label">Billable Hours</div><div class="drawer-stat-val num">${cb.billable_hours} hrs</div></div>
+              <div class="drawer-stat"><div class="drawer-stat-label">Available Hours</div><div class="drawer-stat-val num">${cb.available_hours} hrs</div></div>
+            </div>
+            ${renderPersonTable(cb.by_person)}
+          `);
+        }
+      });
+    });
+
+    // Triage Drawer
+    function openTriageDrawer() {
+      triageDrawer.classList.add("open");
+      triageBackdrop.classList.add("open");
+      loadUnattributed();
+    }
+    function closeTriageDrawer() {
+      triageDrawer.classList.remove("open");
+      triageBackdrop.classList.remove("open");
+    }
+    document.getElementById("openTriageBtn").addEventListener("click", openTriageDrawer);
+    document.getElementById("closeTriageBtn").addEventListener("click", closeTriageDrawer);
+    triageBackdrop.addEventListener("click", closeTriageDrawer);
+    document.getElementById("refreshTriageBtn").addEventListener("click", loadUnattributed);
+
+    async function loadUnattributed() {
+      const listEl = document.getElementById("triageList");
+      listEl.innerHTML = `<div class="triage-empty">Loading unattributed entries…</div>`;
+      try {
+        const rows = await API.call("/api/unattributed");
+        if (!Array.isArray(rows) || rows.length === 0) {
+          document.getElementById("triageSubtitle").textContent = "0 untagged entries remaining";
+          listEl.innerHTML = `<div class="triage-empty">All time entries are attributed (100% completeness).</div>`;
+          return;
+        }
+        const totalHrs = Math.round(rows.reduce((s, r) => s + Number(r.hours || 0), 0) * 10) / 10;
+        document.getElementById("triageSubtitle").textContent = `${rows.length} untagged entries (${totalHrs} hrs) needing client mapping`;
+        const groups = new Map();
+        for (const r of rows) {
+          const key = `${r.source_system}::${r.project_id || "__none__:" + r.external_id}`;
+          if (!groups.has(key)) {
+            groups.set(key, { source_system: r.source_system, project_id: r.project_id, external_id: r.external_id, entries: 0, hours: 0, latest: r.logged_at, users: new Set() });
+          }
+          const g = groups.get(key);
+          g.entries += 1;
+          g.hours += Number(r.hours || 0);
+          if (r.logged_at > g.latest) g.latest = r.logged_at;
+          if (r.user_id) g.users.add(r.user_id);
+        }
+        const clientOpts = CLIENTS.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+        listEl.innerHTML = Array.from(groups.values()).map((g, idx) => {
+          const hrs = Math.round(g.hours * 10) / 10;
+          const users = Array.from(g.users).slice(0, 3).join(", ") || "unassigned";
+          if (!g.project_id) {
+            return `<div class="triage-card"><div class="triage-top"><div><div class="triage-ref">${esc(g.source_system)} · Entry ${esc(g.external_id)}</div><div class="triage-meta">No project_id · ${esc(users)} · ${esc(g.latest)}</div></div><span class="triage-hours">${hrs} hrs</span></div></div>`;
+          }
+          return `
+            <div class="triage-card" data-source="${esc(g.source_system)}" data-ref="${esc(g.project_id)}">
+              <div class="triage-top">
+                <div><div class="triage-ref">${esc(g.source_system)} · ${esc(g.project_id)}</div><div class="triage-meta">${g.entries} entries · ${esc(users)} · latest ${esc(g.latest)}</div></div>
+                <span class="triage-hours">${hrs} hrs</span>
+              </div>
+              <div class="triage-controls">
+                <select class="field-select" id="triage-sel-${idx}"><option value="">Select client…</option>${clientOpts}</select>
+                <button class="btn-approve triage-map-btn" type="button" data-idx="${idx}">Map &amp; Recompute</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (e) {
+        listEl.innerHTML = `<div class="triage-empty">Failed to load: ${esc(e.message)}</div>`;
+      }
+    }
+
+    document.getElementById("triageList").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".triage-map-btn");
+      if (!btn || btn.disabled) return;
+      const card = btn.closest(".triage-card");
+      const sel = document.getElementById("triage-sel-" + btn.dataset.idx);
+      if (!sel?.value) return showToast("Select a client first.", true);
+      btn.disabled = true;
+      try {
+        const r = await API.call("/api/mappings", {
+          method: "POST",
+          body: JSON.stringify({ source_system: card.dataset.source, external_ref: card.dataset.ref, client_id: sel.value })
+        });
+        await Promise.all([hydrate(), loadUnattributed()]);
+        showToast(`Mapped ${card.dataset.ref} (${r.reattributed ?? 0} entries).`);
+      } catch (err) {
+        showToast("Mapping failed: " + err.message, true);
+        btn.disabled = false;
+      }
+    });
+
+    // Change Log Drawer
+    async function openChangelogDrawer() {
+      changelogDrawer.classList.add("open");
+      changelogBackdrop.classList.add("open");
+      const body = document.getElementById("changelogBody");
+      body.innerHTML = `<div class="triage-empty">Loading change log…</div>`;
+      try {
+        const r = await API.call("/api/changelog");
+        const entries = r.entries || [];
+        body.innerHTML = entries.length ? entries.map(e => `
+          <div class="triage-card">
+            <div class="triage-top">
+              <div class="triage-ref">${esc(e.action)} · ${esc(e.entity_type)} (${esc(e.entity_id)})</div>
+              <span class="triage-meta">${ago(e.created_at)}</span>
+            </div>
+            <div class="triage-meta">By ${esc(e.actor)}${e.reason ? " · " + esc(e.reason) : ""}</div>
+          </div>
+        `).join("") : `<div class="triage-empty">No audited changes yet.</div>`;
+      } catch (e) {
+        body.innerHTML = `<div class="triage-empty">Failed to load change log: ${esc(e.message)}</div>`;
+      }
+    }
+    function closeChangelogDrawer() {
+      changelogDrawer.classList.remove("open");
+      changelogBackdrop.classList.remove("open");
+    }
+    document.getElementById("openChangelogBtn")?.addEventListener("click", openChangelogDrawer);
+    document.getElementById("closeChangelogBtn").addEventListener("click", closeChangelogDrawer);
+    changelogBackdrop.addEventListener("click", closeChangelogDrawer);
+
+    // Email Modal: Editable + Diff vs AI Draft + Copy (primary) + mailto: (secondary)
+    function computeLineDiff(orig, curr) {
+      const a = orig.split("\n"), b = curr.split("\n");
+      const out = [];
+      const max = Math.max(a.length, b.length);
+      for (let i = 0; i < max; i++) {
+        const la = a[i], lb = b[i];
+        if (la === lb) {
+          out.push(`<span class="diff-eq">  ${esc(la ?? "")}</span>`);
+        } else {
+          if (la !== undefined) out.push(`<span class="diff-del">- ${esc(la)}</span>`);
+          if (lb !== undefined) out.push(`<span class="diff-add">+ ${esc(lb)}</span>`);
+        }
+      }
+      return out.join("");
+    }
+
+    function updateMailtoAndDiff() {
+      const to = document.getElementById("emailTo").value.trim();
+      const sub = document.getElementById("emailSubject").value.trim();
+      const body = document.getElementById("emailBody").value;
+      document.getElementById("mailtoLink").href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`;
+      document.getElementById("emailDiffBox").innerHTML = computeLineDiff(originalAiDraft, body);
+    }
+    ["emailTo", "emailSubject", "emailBody"].forEach(id => document.getElementById(id).addEventListener("input", updateMailtoAndDiff));
+
+    document.getElementById("toggleDiffBtn").addEventListener("click", () => {
+      const wrap = document.getElementById("emailDiffWrap");
+      const open = wrap.style.display === "none";
+      wrap.style.display = open ? "block" : "none";
+      document.getElementById("toggleDiffBtn").textContent = open ? "Hide Diff vs AI Draft" : "Show Diff vs AI Draft";
+      updateMailtoAndDiff();
+    });
+
+    document.getElementById("copyEmailBtn").addEventListener("click", async () => {
+      const sub = document.getElementById("emailSubject").value.trim();
+      const body = document.getElementById("emailBody").value;
+      try {
+        await navigator.clipboard.writeText(`Subject: ${sub}\n\n${body}`);
+        showToast("Email copied to clipboard.");
+      } catch {
+        showToast("Copy failed — select and copy manually.", true);
+      }
+    });
+
+    function closeModal() { emailModal.classList.remove("open"); }
+    document.getElementById("closeModalBtn").addEventListener("click", closeModal);
+    document.getElementById("cancelModalBtn").addEventListener("click", closeModal);
+    emailModal.addEventListener("click", e => { if (e.target === emailModal) closeModal(); });
+
+    document.getElementById("openModalBtn").addEventListener("click", () => {
+      const top = CLIENTS.find(c => c.id === selectedId) || sortClients(CLIENTS)[0];
+      openEmailModalForClient(top);
+    });
+
+    let draftKey = null;
+    document.getElementById("approveSendBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("approveSendBtn");
+      const recipient = document.getElementById("emailTo").value.trim();
+      if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)) return showToast("Enter one valid recipient email.", true);
+      if (!document.getElementById("emailBody").value.trim()) return showToast("Message is empty.", true);
+      draftKey = draftKey || (crypto.randomUUID ? crypto.randomUUID() : "k" + Date.now() + Math.random().toString(36).slice(2));
+      btn.disabled = true;
+      try {
+        const r = await API.call("/api/brief/approve-email", {
+          method: "POST",
+          body: JSON.stringify({
+            idempotency_key: draftKey,
+            ...(API.briefId != null ? { brief_id: API.briefId } : {}),
+            ...(selectedId ? { client_id: selectedId } : {}),
+            to: recipient,
+            subject: document.getElementById("emailSubject").value,
+            body: document.getElementById("emailBody").value,
+            approved_by: getActor()
+          })
+        });
+        if (selectedId) await postClientAction(selectedId, "email_sent");
+        draftKey = null;
+        closeModal();
+        showToast(r.status === "sent" ? `Approved & sent to ${recipient}` : `Marked sent & logged for ${recipient}`);
+      } catch (e) {
+        showToast("Failed: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Brief Refresh
+    document.getElementById("refreshBriefBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("refreshBriefBtn");
+      if (btn.getAttribute("aria-busy") === "true") return;
+      btn.setAttribute("aria-busy", "true");
+      try {
+        await API.call("/api/brief/generate", { method: "POST" });
+        await hydrate();
+        showToast("Weekly brief refreshed.");
+      } catch (e) {
+        showToast("Brief refresh failed: " + e.message, true);
+      } finally {
+        btn.removeAttribute("aria-busy");
+      }
+    });
+
+    // Settings Modal (with Loaded-rate helper: salary * 1.3 / 1600)
+    let settingsRates = [];
+    function renderRatesTable(missingUsers = []) {
+      const wrap = document.getElementById("ratesTableWrap");
+      const missingSet = new Set(missingUsers);
+      const map = new Map(settingsRates.map(r => [`${r.source_system || "csv"}::${r.user_id}`, r]));
+      missingUsers.forEach(uid => {
+        if (!settingsRates.some(r => r.user_id === uid)) {
+          map.set(`csv::${uid}`, { source_system: "csv", user_id: uid, hourly_cost_usd: "" });
+        }
+      });
+      const rows = Array.from(map.values());
+      document.getElementById("missingUsersHint").textContent = missingUsers.length ? `${missingUsers.length} missing rate` : "All rates set";
+      wrap.innerHTML = rows.length ? `
+        <table class="mini-table">
+          <thead><tr><th>User</th><th>Source</th><th>Loaded Rate ($/hr)</th></tr></thead>
+          <tbody>
+            ${rows.map((r, i) => `
+              <tr>
+                <td><strong>${esc(r.user_id)}</strong> ${missingSet.has(r.user_id) ? '<span style="color:var(--amber);font-size:10.5px;">(missing)</span>' : ""}</td>
+                <td>${esc(r.source_system || "csv")}</td>
+                <td><input class="field-input num rate-input" data-user="${esc(r.user_id)}" data-source="${esc(r.source_system || "csv")}" type="number" min="0" step="0.5" value="${esc(r.hourly_cost_usd)}" style="padding: 4px 8px;" /></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      ` : `<div class="triage-empty">No team cost rates configured yet.</div>`;
+    }
+
+    async function openSettingsModal() {
+      settingsModal.classList.add("open");
+      document.getElementById("setActorName").value = getActor();
+      try {
+        const s = await API.call("/api/settings");
+        document.getElementById("setTargetMargin").value = s.target_margin ?? 35;
+        document.getElementById("setWatchThreshold").value = s.watch_threshold ?? 80;
+        document.getElementById("setOverageRate").value = s.default_overage_rate ?? 175;
+        settingsRates = s.loaded_rates || [];
+        renderRatesTable(s.missing_users || []);
+      } catch (e) {
+        showToast("Failed to load settings: " + e.message, true);
+      }
+    }
+    function closeSettingsModal() { settingsModal.classList.remove("open"); }
+    document.getElementById("openSettingsBtn")?.addEventListener("click", openSettingsModal);
+    document.getElementById("missingRatesPill").addEventListener("click", openSettingsModal);
+    document.getElementById("closeSettingsBtn").addEventListener("click", closeSettingsModal);
+    document.getElementById("cancelSettingsBtn").addEventListener("click", closeSettingsModal);
+    settingsModal.addEventListener("click", e => { if (e.target === settingsModal) closeSettingsModal(); });
+
+    document.getElementById("helperSalary").addEventListener("input", (e) => {
+      const sal = Number(e.target.value) || 0;
+      const rate = Math.round(((sal * 1.3) / 1600) * 100) / 100;
+      document.getElementById("helperResult").value = `$${rate.toFixed(2)} / hr`;
+    });
+
+    document.getElementById("applyHelperBtn").addEventListener("click", () => {
+      const sal = Number(document.getElementById("helperSalary").value) || 0;
+      const uid = document.getElementById("helperUserSelect").value.trim();
+      if (!sal || !uid) return showToast("Enter both salary and user_id.", true);
+      const rate = Math.round(((sal * 1.3) / 1600) * 100) / 100;
+      const existing = settingsRates.find(r => r.user_id === uid);
+      if (existing) existing.hourly_cost_usd = rate;
+      else settingsRates.push({ source_system: "csv", user_id: uid, hourly_cost_usd: rate });
+      renderRatesTable(DASHBOARD?.missing_cost_rates_users || []);
+      showToast(`Applied $${rate.toFixed(2)}/hr to ${uid}. Click Save to persist.`);
+    });
+
+    document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("saveSettingsBtn");
+      btn.disabled = true;
+      const actor = document.getElementById("setActorName").value.trim() || "P.";
+      localStorage.setItem("amc_user", actor);
+      const loaded_rates = Array.from(document.querySelectorAll(".rate-input"))
+        .map(inp => ({ user_id: inp.dataset.user, source_system: inp.dataset.source, hourly_cost_usd: Number(inp.value) }))
+        .filter(r => r.user_id && Number.isFinite(r.hourly_cost_usd) && r.hourly_cost_usd > 0);
+      try {
+        await API.call("/api/settings", {
+          method: "POST",
+          body: JSON.stringify({
+            target_margin: Number(document.getElementById("setTargetMargin").value),
+            watch_threshold: Number(document.getElementById("setWatchThreshold").value),
+            default_overage_rate: Number(document.getElementById("setOverageRate").value),
+            loaded_rates,
+            actor
+          })
+        });
+        await hydrate();
+        closeSettingsModal();
+        showToast("Settings saved & margins recalculated.");
+      } catch (e) {
+        showToast("Save failed: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // CSV Import Modal (Preview + Column Mapping + Client Matching + Row Errors)
+    const CANONICAL_COLS = ["project_id", "user_id", "hours", "billable", "hourly_cost_usd", "logged_at", "client_id"];
+    let csvHeaders = [];
+    let csvClientMap = {};
+
+    function openImportModal() { importModal.classList.add("open"); }
+    function closeImportModal() { importModal.classList.remove("open"); }
+    document.getElementById("openImportBtn").addEventListener("click", openImportModal);
+    document.getElementById("staleImportBtn").addEventListener("click", openImportModal);
+    document.getElementById("closeImportBtn").addEventListener("click", closeImportModal);
+    document.getElementById("cancelImportBtn").addEventListener("click", closeImportModal);
+    importModal.addEventListener("click", e => { if (e.target === importModal) closeImportModal(); });
+
+    const dropzone = document.getElementById("csvDropzone");
+    const csvInput = document.getElementById("csvFileInput");
+    const csvTextarea = document.getElementById("csvTextarea");
+
+    function detectCsvHeaders(text) {
+      const firstLine = (text || "").trim().split(/\r?\n/)[0] || "";
+      if (!firstLine) return;
+      csvHeaders = firstLine.split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+      const box = document.getElementById("csvMappingBox");
+      const grid = document.getElementById("csvColumnMapGrid");
+      box.style.display = "flex";
+      grid.innerHTML = CANONICAL_COLS.map(col => {
+        const match = csvHeaders.find(h => h.toLowerCase() === col) || "";
+        return `
+          <div>
+            <label class="field-label">${esc(col)}</label>
+            <select class="field-select csv-col-map" data-col="${esc(col)}">
+              <option value="">(auto / none)</option>
+              ${csvHeaders.map(h => `<option value="${esc(h)}" ${h === match ? "selected" : ""}>${esc(h)}</option>`).join("")}
+            </select>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function getColumnMap() {
+      const map = {};
+      document.querySelectorAll(".csv-col-map").forEach(sel => {
+        if (sel.value) map[sel.dataset.col] = sel.value;
+      });
+      return map;
+    }
+
+    async function loadCsvFile(file) {
+      if (!file) return;
+      const text = await file.text();
+      csvTextarea.value = text;
+      document.getElementById("csvDropTitle").textContent = `${file.name} (${text.trim().split(/\r?\n/).length} lines)`;
+      detectCsvHeaders(text);
+    }
+
+    csvTextarea.addEventListener("input", () => detectCsvHeaders(csvTextarea.value));
+    dropzone.addEventListener("click", () => csvInput.click());
+    dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", e => { e.preventDefault(); dropzone.classList.remove("dragover"); loadCsvFile(e.dataTransfer.files[0]); });
+    csvInput.addEventListener("change", () => loadCsvFile(csvInput.files[0]));
+
+    document.getElementById("downloadSampleCsvBtn").addEventListener("click", () => {
+      const ym = new Date().toISOString().slice(0, 7);
+      const sample = [
+        "project_id,user_id,hours,billable,hourly_cost_usd,logged_at,client_id",
+        `proj-apex,u1,6.5,true,110,${ym}-08,apex`,
+        `proj-vela,u2,4.0,true,95,${ym}-09,vela`,
+        `proj-new-client,u3,2.5,true,85,${ym}-10,`
+      ].join("\n");
+      const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "sample_time_entries.csv";
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    async function runCsvImport(preview) {
+      const csv = csvTextarea.value.trim();
+      if (!csv) return showToast("Drop a CSV file or paste CSV rows first.", true);
+      document.querySelectorAll(".csv-client-match").forEach(sel => {
+        if (sel.value) csvClientMap[sel.dataset.raw] = sel.value;
+      });
+      const r = await API.call("/api/import/csv", {
+        method: "POST",
+        body: JSON.stringify({ csv, preview, column_map: getColumnMap(), client_map: csvClientMap, actor: getActor() })
+      });
+      if (preview) {
+        const pBox = document.getElementById("csvPreviewBox");
+        pBox.style.display = "flex";
+        document.getElementById("csvPreviewCounts").innerHTML = `
+          <span class="status-pill status-healthy">${r.new_count ?? 0} new</span>
+          <span class="trust-pill">${r.already_imported ?? 0} already imported</span>
+          <span class="status-pill ${(r.error_rows?.length || 0) ? "status-overscope" : "status-healthy"}">${r.error_rows?.length ?? 0} errors</span>
+        `;
+        const unmatched = r.unmatched_clients || [];
+        const matchWrap = document.getElementById("csvClientMatchWrap");
+        matchWrap.style.display = unmatched.length ? "block" : "none";
+        document.getElementById("csvClientMatchList").innerHTML = unmatched.map(raw => `
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="min-width: 150px; font-size: 12px; font-weight: 550;">${esc(raw)}</span>
+            <select class="field-select csv-client-match" data-raw="${esc(raw)}">
+              <option value="">Leave untagged (triage later)</option>
+              ${CLIENTS.map(c => `<option value="${esc(c.id)}" ${csvClientMap[raw] === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            </select>
+          </div>
+        `).join("");
+        const errs = r.error_rows || [];
+        const errWrap = document.getElementById("csvErrorRowsWrap");
+        errWrap.style.display = errs.length ? "block" : "none";
+        document.getElementById("csvErrorRowsList").innerHTML = errs.map(er => `<div style="font-size: 11.5px; color: var(--red);">Row ${er.row}: ${esc(er.reason)}</div>`).join("");
+      } else {
+        await hydrate();
+        closeImportModal();
+        showToast(`Imported ${r.imported ?? 0} rows` + (r.skipped ? ` (${r.skipped} skipped)` : "") + " & recalculated.");
+      }
+    }
+
+    document.getElementById("previewCsvBtn").addEventListener("click", () => runCsvImport(true).catch(e => showToast("Preview failed: " + e.message, true)));
+    document.getElementById("importCsvBtn").addEventListener("click", () => runCsvImport(false).catch(e => showToast("Import failed: " + e.message, true)));
+
+    // Onboarding Checklist (1-line compact bar)
+    const checklistEl = document.getElementById("onboardingChecklist");
+    if (localStorage.getItem("amc_hide_checklist") === "1") {
+      checklistEl?.classList.add("hidden");
+    }
+    document.getElementById("dismissChecklistBtn")?.addEventListener("click", () => {
+      checklistEl?.classList.add("hidden");
+      localStorage.setItem("amc_hide_checklist", "1");
+    });
+
+    function renderChecklist(d) {
+      const hasData = Boolean(d.data_as_of?.csv || d.data_as_of?.harvest);
+      const ratesDone = (d.missing_cost_rates_count ?? 0) === 0;
+      const mappedDone = (d.data_completeness?.pct ?? 0) >= 100;
+      const actedDone = (d.clients || []).some(c => Boolean(c.handled_state));
+      const steps = [
+        { done: hasData, label: "Import CSV or sync Harvest", action: openImportModal },
+        { done: ratesDone, label: "Set team loaded rates", action: openSettingsModal },
+        { done: mappedDone, label: "Map untagged hours", action: openTriageDrawer },
+        { done: actedDone, label: "Act on top scope risk", action: () => openEmailModalForClient(sortClients(CLIENTS)[0]) }
+      ];
+      const doneCount = steps.filter(s => s.done).length;
+      const nextStep = steps.find(s => !s.done);
+      const summary = document.getElementById("checklistSummary");
+      if (!summary) return;
+      if (nextStep) {
+        summary.innerHTML = `<strong>Setup ${doneCount}/4</strong><span>·</span><button class="checklist-next-btn" type="button" id="checklistNextBtn">${esc(nextStep.label)} →</button>`;
+        document.getElementById("checklistNextBtn")?.addEventListener("click", () => nextStep.action());
+      } else {
+        summary.innerHTML = `<strong>Setup 4/4</strong><span>· All setup steps complete</span>`;
+      }
+    }
+
+    // Escape key closes active modal/drawer/dropdown
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      closeAllDropdowns();
+      [emailModal, importModal, settingsModal, calcModal, absorbModal].forEach(m => m.classList.remove("open"));
+      closeDrawer(); closeTriageDrawer(); closeChangelogDrawer();
+    });
+
+    // ---- Live Backend Hydration ----
+    const API = {
+      live: false,
+      briefId: null,
+      token: new URLSearchParams(location.search).get("token") || localStorage.getItem("amc_token") || "",
+      async call(path, opts = {}) {
+        const res = await fetch(path, {
+          ...opts,
+          headers: {
+            "content-type": "application/json",
+            ...(this.token ? { authorization: "Bearer " + this.token } : {})
+          }
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || ("HTTP " + res.status));
+        return body;
+      }
+    };
+    if (API.token) localStorage.setItem("amc_token", API.token);
+    if (new URLSearchParams(location.search).has("token")) history.replaceState(null, "", location.pathname);
+
+    async function hydrate() {
+      const d = await API.call("/api/dashboard");
+      DASHBOARD = d;
+      API.live = true;
+
+      document.getElementById("periodPill").textContent = formatPeriodHeader(d.period_month, d.day_of_month, d.days_in_month);
+
+      // Data As Of bar + >3d stale warning
+      const da = d.data_as_of || {};
+      const sources = [
+        { label: "CSV Export", ts: da.csv },
+        { label: "Harvest", ts: da.harvest },
+        { label: "QuickBooks", ts: da.qbo }
+      ];
+      const staleSources = sources.filter(s => s.ts && isStale3d(s.ts));
+      document.getElementById("dataSourcesList").innerHTML = sources.map(s => {
+        const dotCls = !s.ts ? "none" : isStale3d(s.ts) ? "stale" : "";
+        return `<span class="source-item"><span class="source-dot ${dotCls}"></span><strong>${s.label}:</strong> ${s.ts ? ago(s.ts) : "not imported"}</span>`;
+      }).join("");
+      const staleBanner = document.getElementById("staleBanner");
+      if (staleSources.length > 0) {
+        staleBanner.classList.add("show");
+        document.getElementById("staleBannerText").textContent = `⚠ Data >3 days stale on ${staleSources.map(s => s.label).join(", ")}. Import a fresh export or sync before sending client emails.`;
+      } else {
+        staleBanner.classList.remove("show");
+      }
+
+      // Missing cost rates pill
+      const missCount = d.missing_cost_rates_count ?? 0;
+      const missPill = document.getElementById("missingRatesPill");
+      missPill.textContent = missCount > 0 ? `⚠ ${missCount} ${missCount === 1 ? "person" : "people"} missing rate` : "All cost rates set";
+      missPill.className = `trust-pill num ${missCount > 0 ? "warn" : "ok"}`;
+
+      if (d.data_completeness) {
+        const b = document.getElementById("openTriageBtn");
+        b.textContent = `Data Completeness: ${d.data_completeness.pct}% (${d.data_completeness.untagged_entries} untagged)`;
+        b.classList.toggle("low", d.data_completeness.pct < 100);
+      }
+
+      const rawNotes = {};
+      (d.brief?.bullets || []).forEach(b => d.clients.forEach(c => { if (b.startsWith(c.name)) rawNotes[c.id] = b; }));
+      CLIENTS.splice(0, CLIENTS.length, ...d.clients.map(c => {
+        const mapped = {
+          id: c.id,
+          name: c.name,
+          pod: c.pod || "",
+          billing_model: c.billing_model || "retainer",
+          overage_rate_usd: c.overage_rate_usd,
+          start_date: c.start_date,
+          end_date: c.end_date,
+          retainer: c.retainer,
+          hoursUsed: c.hours_used,
+          hoursCap: c.hours_cap,
+          burn_pct: c.burn_pct,
+          loadedCost: Math.round(c.loaded_cost),
+          projected_eom_cost_usd: c.calc_breakdown?.projected_eom_cost_usd ?? c.projected_eom_cost_usd,
+          margin: c.net_margin_pct,
+          mtd_prorated_margin_pct: c.mtd_prorated_margin_pct ?? c.calc_breakdown?.mtd_prorated_margin_pct,
+          overage_hours: c.overage_hours || 0,
+          unbilled_overage_usd: c.unbilled_overage_usd || 0,
+          projected_unbilled_usd: getProjectedUnbilled(c.projected_unbilled_usd, c.unbilled_overage_usd, c),
+          projected_burn_pct: c.projected_burn_pct,
+          run_out_date: c.run_out_date,
+          timeline_pct: c.timeline_pct,
+          budget_pct: c.budget_pct,
+          realization_pct: c.realization_pct,
+          worked_hours: c.worked_hours,
+          billed_hours: c.billed_hours,
+          days_of_data: c.days_of_data,
+          why_flagged: c.why_flagged || c.flag_reason,
+          top_tasks: c.top_tasks,
+          out_of_scope_tasks: c.out_of_scope_tasks,
+          weekly_hours: c.weekly_hours,
+          rollover_policy: c.rollover_policy,
+          renewal_date: c.renewal_date,
+          calc_breakdown: c.calc_breakdown,
+          handled_state: c.handled_state,
+          status: c.status,
+          email: c.email || "",
+          note: ""
+        };
+        const rawNote = rawNotes[c.id];
+        const defaultNote = c.billing_model === "fixed_fee"
+          ? `${Math.round(c.budget_pct ?? c.burn_pct ?? 0)}% budget used vs ${computeTimelinePct(c)}% timeline elapsed; net margin ${c.net_margin_pct}%.`
+          : c.billing_model === "tm"
+            ? `${Math.round(c.realization_pct ?? 100)}% realization (${c.hours_used} hrs worked, no cap); net margin ${c.net_margin_pct}%.`
+            : `${c.burn_pct}% of cap used (${formatProjectedBurn(c.projected_burn_pct, mapped)} projected EOM); net margin ${c.net_margin_pct}%.`;
+        mapped.note = rawNote
+          ? sanitizeBriefBullet(rawNote, mapped)
+          : defaultNote;
+        return mapped;
+      }));
+
+      if (d.kpis) {
+        const k = d.kpis, cards = document.querySelectorAll(".kpi-card");
+        const set = (i, v, delta, foot) => {
+          cards[i].querySelector(".kpi-value").textContent = v;
+          cards[i].querySelector(".kpi-delta").textContent = delta;
+          cards[i].querySelector(".kpi-foot").textContent = foot;
+        };
+        const r = k.monthly_retainer_revenue, m = k.net_delivery_margin, u = k.unbilled_scope_creep, t = k.team_utilization;
+        const totalRevenue = r.value_usd || CLIENTS.reduce((s, c) => s + (c.retainer || 0), 0);
+        const totalProjUnbilled = CLIENTS.reduce((s, c) => s + (c.projected_unbilled_usd || 0), 0);
+        const overScopeCount = CLIENTS.filter(c => c.status === "Over-Scope").length;
+        const currentUnbilled = CLIENTS.reduce((s, c) => s + (c.unbilled_overage_usd || 0), 0);
+        const projDisplay = hasEnoughDataForProjection()
+          ? `~${formatUSD(totalProjUnbilled)}`
+          : "Not enough data";
+
+        const mtdSub = m.mtd_prorated_margin_pct != null ? `MTD pro-rated: ${Number(m.mtd_prorated_margin_pct).toFixed(1)}% · ` : "";
+        set(0, formatUSD(totalRevenue), r.delta_pct_vs_prev == null ? "" : (r.delta_pct_vs_prev >= 0 ? "+" : "") + r.delta_pct_vs_prev + "%", `Across ${CLIENTS.length} active accounts`);
+        set(1, m.value_pct + "%", `Target ${m.target_pct}%`, `${mtdSub}Loaded cost: ${formatUSD(m.loaded_cost_usd)} MTD`);
+        set(2, `${formatUSD(currentUnbilled)} → ${projDisplay}`, `${overScopeCount} Over-Scope`, `${formatUSD(currentUnbilled)} now → ${projDisplay} by month-end`);
+        set(3, t.value_pct + "%", t.value_pct >= 75 && t.value_pct <= 85 ? "Optimal" : t.value_pct > 85 ? "High" : "Low", `${t.billable_hours} / ${t.available_hours} hrs`);
+        const tone = (i, cls) => { cards[i].querySelector(".kpi-delta").className = "kpi-delta " + cls; };
+        tone(0, r.delta_pct_vs_prev == null || r.delta_pct_vs_prev >= 0 ? "delta-up" : "delta-warn");
+        tone(1, m.value_pct >= m.target_pct ? "delta-up" : "delta-neutral");
+        tone(2, overScopeCount ? "delta-warn" : "delta-up");
+        tone(3, t.value_pct >= 75 && t.value_pct <= 85 ? "delta-up" : "delta-neutral");
+      }
+
+      if (d.brief) {
+        API.briefId = d.brief.id;
+        const list = document.querySelector(".brief-list");
+        list.innerHTML = d.brief.bullets.map((rawBullet, idx) => {
+          const matchedClient = CLIENTS.find(c => rawBullet.toLowerCase().startsWith(c.name.toLowerCase())) || sortClients(CLIENTS)[idx] || sortClients(CLIENTS)[0];
+          const b = sanitizeBriefBullet(rawBullet, matchedClient);
+          const i = b.indexOf(":");
+          const textHtml = (i > 0 && i < 80 ? `<strong>${esc(b.slice(0, i + 1))}</strong>${esc(b.slice(i + 1))}` : esc(b))
+            .replace(/(\$[\d,]+(?:\.\d+)?|\d+(?:\.\d+)?%)/g, '<span class="sensitive-figure">$1</span>');
+          const btnHtml = matchedClient
+            ? `<div class="brief-bullet-actions"><button class="act-btn primary brief-email-btn" type="button" data-client="${esc(matchedClient.id)}">Draft email for ${esc(matchedClient.name)}</button></div>`
+            : "";
+          return `<li class="brief-item"><div class="brief-item-top"><span class="brief-num">${idx + 1}</span><div>${textHtml}</div></div>${btnHtml}</li>`;
+        }).join("");
+        list.querySelectorAll(".brief-email-btn").forEach(btn => {
+          btn.addEventListener("click", () => openEmailModalForClient(CLIENTS.find(c => c.id === btn.dataset.client)));
+        });
+        document.getElementById("briefMeta").textContent = `${d.brief.generator.startsWith("llm") ? "AI-written, numbers verified" : "Deterministic template"} · generated ${ago(d.brief.created_at)}`;
+      }
+
+      if (!CLIENTS.find(c => c.id === selectedId) && CLIENTS[0]) selectedId = CLIENTS[0].id;
+      const overCnt = CLIENTS.filter(c => c.status === "Over-Scope").length;
+      const watchCnt = CLIENTS.filter(c => c.status === "Watch").length;
+      const assistSummaryEl = document.getElementById("marginAssistSummary");
+      if (assistSummaryEl) {
+        assistSummaryEl.textContent = (overCnt || watchCnt)
+          ? `${overCnt} Over-Scope · ${watchCnt} Watch`
+          : "All clients healthy";
+      }
+      renderChecklist(d);
+      renderTable();
+    }
+
+    renderTable();
+    hydrate().catch((e) => {
+      document.getElementById("dataSourcesList").innerHTML = `<span style="color:var(--red);">Backend unreachable: ${esc(e.message)}</span>`;
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="8">Unable to load dashboard: ${esc(e.message)}</td></tr>`;
+      showToast(/Unauthorized/.test(e.message) ? "API token missing or wrong." : "Backend error: " + e.message, true);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+# Agency Margin & Delivery Command Center — Backend
+
+Zero-dependency Node.js (>= 23.6, uses native TypeScript + `node:sqlite`). Single-tenant v1 on SQLite (WAL).
+
+```bash
+cp .env.example .env      # set API_TOKEN, TOKEN_ENC_KEY, provider credentials
+npm run seed              # optional: demo data matching index.html
+npm start                 # http://localhost:8787  (serves ../index.html + /api)
+npm test
+```
+Open `http://localhost:8787/?token=<API_TOKEN>` once; the page stores the token and hydrates from the API.
+
+## Layout
+| File | Role |
+|---|---|
+| `src/db.ts` | Schema: clients, time_entries, invoices_costs, tasks, sync_runs, oauth_tokens (+ mappings, metrics, briefs, email_log, alerts, locks) |
+| `src/connectors/` | Harvest, Toggl (time) · ClickUp, Asana (scope) · QuickBooks, Xero (revenue/costs). Retry + backoff on 429/5xx |
+| `src/ingest.ts` | Idempotent upserts on `UNIQUE(source_system, external_id)`; unmapped entries → `client_id NULL` = *Unattributed / Needs Tagging* |
+| `src/oauth.ts` | OAuth begin/callback (single-use state), AES-GCM token storage, 45-min proactive refresh; revoked → `Disconnected` + alert |
+| `src/sync.ts` | Incremental poll (`updated_since` = last success − 10 min), webhook nudges, nightly 35-day reconciliation |
+| `src/engine.ts` | Deterministic margin engine (integer cents). No LLM |
+| `src/brief.ts` | Bounded AI brief: aggregates-only JSON in, forced tool schema out, every number verified against input; else template |
+| `src/jobs/` | In-process scheduler + `run.ts` CLI for system cron |
+
+## Schedules (UTC, lock-guarded)
+- every 15 min: incremental sync → aggregation
+- every 45 min: OAuth token refresh
+- 02:00 daily: `updated_since` reconciliation → aggregation
+- Mon 07:05: weekly brief
+
+To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts sync|reconcile|refresh|aggregate|brief`.
+
+## Engine rules
+- `hours_used` = tagged, non-deleted entries in period; `loaded_cost` = Σ hours × hourly_cost + contractor costs
+- `unbilled_overage_usd` = max(0, hours_used − cap) × overage rate (client override or `DEFAULT_OVERAGE_RATE_USD`)
+- `net_margin_pct` = (retainer − loaded_cost) / retainer
+- `Over-Scope` if over cap; `Watch` if burn ≥ `WATCH_BURN_PCT` or margin < target − 10; else `Healthy`
+- `data_completeness_pct` = tagged entries / all entries in period
+
+## API (Bearer `API_TOKEN`)
+| Method | Path | |
+|---|---|---|
+| GET | `/api/dashboard?period=YYYY-MM` | sync health, completeness, 4 KPIs, client table, latest brief |
+| POST | `/api/integrations/:provider/reconnect` | returns `{authorize_url}` (Toggl: connects with API token) |
+| GET | `/api/integrations/:provider/callback` | OAuth redirect target (no bearer; state-validated) |
+| POST | `/api/brief/approve-email` | `{to, subject, body, approved_by, client_id?, brief_id?}` → sent via `EMAIL_WEBHOOK_URL` or logged; always audited |
+| POST | `/api/sync` | "Sync Now" |
+| POST | `/api/brief/generate` | regenerate brief |
+| GET | `/api/unattributed` | Needs Tagging bucket |
+| POST | `/api/mappings` | `{source_system, external_ref, client_id}` → re-attributes untagged rows |
+| POST | `/api/webhooks/:provider?secret=WEBHOOK_SECRET` | debounced nudge → idempotent incremental sync |
+
+Mapping refs: time entries match on project id, then `client:<id>`; ClickUp `list:/folder:/space:<id>`; Asana `project:<gid>`; QuickBooks `customer:<id>`; Xero `contact:<id>`.

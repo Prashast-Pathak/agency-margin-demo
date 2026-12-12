@@ -1,0 +1,194 @@
+import type {
+  BriefEmailDraft,
+  ChangelogEntry,
+  ClientActionType,
+  CsvImportResult,
+  DashboardData,
+  SettingsData,
+  UnattributedEntry,
+} from './types';
+
+function getToken(): string {
+  try {
+    return localStorage.getItem('marginbrief_api_token') || '';
+  } catch {
+    return '';
+  }
+}
+
+async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (options.body && !headers['content-type']) {
+    headers['content-type'] = 'application/json';
+  }
+  const token = getToken();
+  if (token) {
+    headers['authorization'] = `Bearer ${token}`;
+  }
+  const res = await fetch(url, { ...options, headers });
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { error: text };
+  }
+  if (!res.ok) {
+    const msg =
+      (data as { error?: string; message?: string } | null)?.error ||
+      (data as { message?: string } | null)?.message ||
+      `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+export function fetchDashboard(period?: string): Promise<DashboardData> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : '';
+  return apiFetch<DashboardData>(`/api/dashboard${qs}`);
+}
+
+export function triggerSync(): Promise<{ results: unknown }> {
+  return apiFetch(`/api/sync`, { method: 'POST', body: '{}' });
+}
+
+export function generateBrief(period?: string): Promise<DashboardData['brief']> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : '';
+  return apiFetch(`/api/brief/generate${qs}`, { method: 'POST', body: '{}' });
+}
+
+export function approveAndSendEmail(payload: {
+  brief_id?: number;
+  client_id: string;
+  to: string;
+  subject: string;
+  body: string;
+  actor?: string;
+}): Promise<{ status: string; sent_at?: string; error?: string }> {
+  return apiFetch(`/api/brief/approve-email`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function importCsv(payload: {
+  csv: string;
+  preview?: boolean;
+  column_map?: Record<string, string>;
+  client_map?: Record<string, string>;
+  actor?: string;
+}): Promise<CsvImportResult> {
+  return apiFetch(`/api/import/csv`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function postClientAction(
+  clientId: string,
+  payload: { action: ClientActionType; reason?: string; actor?: string },
+  period?: string,
+): Promise<{ ok: boolean }> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : '';
+  return apiFetch(`/api/clients/${encodeURIComponent(clientId)}/action${qs}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function patchClient(
+  clientId: string,
+  payload: {
+    billing_model?: string;
+    currency?: string;
+    overage_rate_usd?: number | null;
+    start_date?: string | null;
+    end_date?: string | null;
+    monthly_retainer_usd?: number;
+    retainer_hours_cap?: number;
+    actor?: string;
+  },
+): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/clients/${encodeURIComponent(clientId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchSettings(): Promise<SettingsData> {
+  return apiFetch(`/api/settings`);
+}
+
+export function saveSettings(payload: {
+  target_margin: number;
+  watch_threshold: number;
+  default_overage_rate: number;
+  loaded_rates?: Array<{ source_system: string; user_id: string; hourly_cost_usd: number }>;
+  actor?: string;
+}): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/settings`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchChangelog(): Promise<{ entries: ChangelogEntry[] }> {
+  return apiFetch(`/api/changelog`);
+}
+
+export function fetchUnattributed(): Promise<UnattributedEntry[]> {
+  return apiFetch(`/api/unattributed`);
+}
+
+export function createMapping(payload: {
+  source_system: string;
+  external_ref: string;
+  client_id: string;
+}): Promise<{ reattributed: number }> {
+  return apiFetch(`/api/mappings`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function buildEmailDraftForClient(
+  client: {
+    id: string;
+    name: string;
+    email?: string;
+    hours_used: number;
+    hours_cap: number;
+    projected_burn_pct?: number | null;
+    projected_unbilled_usd?: number;
+    overage_rate_usd?: number | null;
+    billing_model: string;
+    realization_pct?: number | null;
+  },
+  briefEmail?: BriefEmailDraft | null,
+): { to: string; subject: string; body: string } {
+  if (briefEmail && briefEmail.client_id === client.id && briefEmail.subject && briefEmail.body) {
+    return {
+      to: briefEmail.to || client.email || '',
+      subject: briefEmail.subject,
+      body: briefEmail.body,
+    };
+  }
+  const to = client.email || `team@${client.id}.io`;
+  if (client.billing_model === 'tm') {
+    return {
+      to,
+      subject: `${client.name} — Monthly T&M Utilization & Scope Check`,
+      body: `Hi team,\n\nQuick mid-month check-in on ${client.name}. We've logged ${client.hours_used.toFixed(1)} hours this period (${Math.round(client.realization_pct ?? 100)}% realization).\n\nLet us know if you'd like to adjust sprint priorities for the remainder of the month.\n\nBest,\nDelivery Team`,
+    };
+  }
+  const projPct = Math.round(client.projected_burn_pct ?? 0);
+  const projUnbilled = Math.round(client.projected_unbilled_usd ?? 0);
+  const rate = client.overage_rate_usd ?? 175;
+  return {
+    to,
+    subject: `${client.name} — Monthly Retainer Scope & Sprint Alignment`,
+    body: `Hi team,\n\nQuick scope check on this month's retainer for ${client.name}. We're currently at ${client.hours_used.toFixed(1)} of ${client.hours_cap} included hours and pacing toward ${projPct}% by month-end (~$${projUnbilled.toLocaleString('en-US')} projected overage at $${rate}/hr).\n\nWould you like us to:\n1. Approve a change order for the additional sprint scope, or\n2. Reprioritize the remaining backlog into next month's retainer?\n\nHappy to jump on a 10-minute call to align.\n\nBest,\nDelivery Team`,
+  };
+}

@@ -1,0 +1,16 @@
+{
+  "name": "agency-margin-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=23.6" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.ts",
+    "seed": "node --disable-warning=ExperimentalWarning src/seed.ts",
+    "aggregate": "node --disable-warning=ExperimentalWarning src/jobs/run.ts aggregate",
+    "reconcile": "node --disable-warning=ExperimentalWarning src/jobs/run.ts reconcile",
+    "refresh-tokens": "node --disable-warning=ExperimentalWarning src/jobs/run.ts refresh",
+    "brief": "node --disable-warning=ExperimentalWarning src/jobs/run.ts brief",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
+  }
+}

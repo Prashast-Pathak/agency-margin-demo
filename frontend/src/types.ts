@@ -1,0 +1,264 @@
+export type BillingModel = 'retainer' | 'tm' | 'fixed_fee';
+export type ClientStatus = 'Over-Scope' | 'Watch' | 'Healthy';
+export type ClientActionType = 'email_sent' | 'change_order' | 'absorbed' | 'snoozed' | 'clear';
+
+export interface PersonWeeklyHourPoint {
+  week_start: string;
+  hours: number;
+}
+
+export interface PersonStat {
+  user_id: string;
+  user_name?: string;
+  role?: string;
+  hours: number;
+  billable_hours?: number;
+  hourly_cost_usd?: number | null;
+  cost_usd?: number;
+  missing_rate?: boolean;
+  weekly_hours?: PersonWeeklyHourPoint[];
+}
+
+export interface TaskBreakdownItem {
+  task?: string;
+  task_name?: string;
+  name?: string;
+  hours: number;
+  cost_usd?: number;
+  pct?: number;
+}
+
+export interface WeeklyHourPoint {
+  week?: string;
+  label?: string;
+  hours: number;
+  cap?: number;
+}
+
+export interface HandledState {
+  client_id: string;
+  period_month: string;
+  action: ClientActionType;
+  reason?: string | null;
+  actor?: string | null;
+  created_at?: string;
+}
+
+export interface ClientCalcBreakdown {
+  formula?: string;
+  hours_used?: number;
+  hours_cap?: number;
+  burn_pct?: number;
+  projected_burn_pct?: number;
+  projected_eom_hours?: number;
+  projected_eom_cost_usd?: number;
+  projected_margin_pct?: number;
+  mtd_prorated_margin_pct?: number;
+  overage_hours?: number;
+  overage_rate_usd?: number;
+  projected_unbilled_usd?: number;
+  loaded_cost_usd?: number;
+  contractor_cost_usd?: number;
+  top_tasks?: TaskBreakdownItem[];
+  by_person?: PersonStat[];
+  [key: string]: unknown;
+}
+
+export interface ClientRecord {
+  id: string;
+  name: string;
+  pod?: string;
+  email?: string;
+  billing_model: BillingModel;
+  currency?: string;
+  overage_rate_usd?: number | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  retainer: number;
+  hours_used: number;
+  hours_cap: number;
+  burn_pct: number;
+  loaded_cost: number;
+  net_margin_pct: number;
+  overage_hours: number;
+  unbilled_overage_usd: number;
+  status: ClientStatus;
+  computed_at?: string;
+  projected_burn_pct?: number | null;
+  run_out_date?: string | null;
+  projected_unbilled_usd?: number;
+  timeline_pct?: number | null;
+  budget_pct?: number | null;
+  realization_pct?: number | null;
+  projected_eom_cost?: number;
+  projected_margin_pct?: number;
+  mtd_prorated_margin_pct?: number | null;
+  calc_breakdown?: ClientCalcBreakdown;
+  top_people?: PersonStat[];
+  weekly_hours?: WeeklyHourPoint[];
+  handled_state?: HandledState | null;
+}
+
+export interface IntegrationHealth {
+  provider: string;
+  label: string;
+  category: string;
+  configured: boolean;
+  status: string;
+  last_synced_at?: string | null;
+  last_run_status?: string | null;
+  last_error?: string | null;
+}
+
+export interface BriefEmailDraft {
+  client_id?: string;
+  to?: string;
+  subject?: string;
+  body?: string;
+  status?: string;
+  sent_at?: string;
+}
+
+export interface DashboardData {
+  period_month: string;
+  day_of_month: number;
+  days_in_month: number;
+  month_elapsed_pct: number;
+  computed_at: string;
+  data_as_of?: {
+    csv?: string | null;
+    harvest?: string | null;
+    qbo?: string | null;
+  };
+  missing_cost_rates_count: number;
+  missing_cost_rates_users: string[];
+  sync_health?: {
+    status: string;
+    last_synced_at?: string | null;
+    integrations?: IntegrationHealth[];
+  };
+  data_completeness: {
+    pct: number;
+    untagged_entries: number;
+    untagged_hours: number;
+    total_entries: number;
+    bucket?: string;
+  };
+  kpis: {
+    monthly_retainer_revenue: {
+      value_usd: number;
+      delta_pct_vs_prev?: number | null;
+      active_clients: number;
+      calc_breakdown?: {
+        formula?: string;
+        clients?: Array<{
+          id: string;
+          name: string;
+          billing_model: BillingModel;
+          revenue_usd: number;
+        }>;
+      };
+    };
+    net_delivery_margin: {
+      value_pct: number;
+      target_pct: number;
+      loaded_cost_usd: number;
+      projected_eom_cost_usd: number;
+      mtd_prorated_margin_pct?: number | null;
+      calc_breakdown?: {
+        formula?: string;
+        mtd_note?: string;
+        revenue_usd: number;
+        loaded_cost_usd: number;
+        projected_eom_cost_usd: number;
+        mtd_prorated_margin_pct?: number | null;
+        labor_cost_usd?: number;
+        contractor_cost_usd?: number;
+        by_person?: PersonStat[];
+      };
+    };
+    unbilled_scope_creep: {
+      value_usd: number;
+      projected_unbilled_usd: number;
+      over_scope_count: number;
+      overage_hours: number;
+      calc_breakdown?: {
+        formula?: string;
+        current_unbilled_usd: number;
+        projected_unbilled_usd: number;
+        clients?: Array<{
+          id: string;
+          name: string;
+          overage_hours: number;
+          overage_rate_usd?: number | null;
+          unbilled_overage_usd: number;
+          projected_unbilled_usd: number;
+        }>;
+      };
+    };
+    team_utilization: {
+      value_pct: number;
+      billable_hours: number;
+      available_hours: number;
+      calc_breakdown?: {
+        formula?: string;
+        billable_hours: number;
+        available_hours: number;
+        roster_complete?: boolean;
+        by_person?: PersonStat[];
+      };
+    };
+  };
+  clients: ClientRecord[];
+  brief?: {
+    id: number;
+    bullets: string[];
+    email?: BriefEmailDraft;
+    generator: string;
+    created_at: string;
+  } | null;
+}
+
+export interface SettingsData {
+  target_margin: number;
+  watch_threshold: number;
+  default_overage_rate: number;
+  loaded_rates: Array<{
+    source_system: string;
+    user_id: string;
+    hourly_cost_usd: number;
+  }>;
+  missing_users: string[];
+}
+
+export interface ChangelogEntry {
+  id: number;
+  entity_type: string;
+  entity_id: string;
+  action: string;
+  actor?: string | null;
+  reason?: string | null;
+  details_json?: string | null;
+  created_at: string;
+}
+
+export interface UnattributedEntry {
+  id: number;
+  source_system: string;
+  external_id?: string | null;
+  project_id?: string | null;
+  user_id: string;
+  hours: number;
+  logged_at: string;
+}
+
+export interface CsvImportResult {
+  preview?: boolean;
+  imported?: number;
+  skipped?: number;
+  new_count: number;
+  already_imported: number;
+  error_rows: number;
+  unmatched_clients: string[];
+  headers?: string[];
+}
