@@ -540,7 +540,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const rawLimit = Number(u.searchParams.get("limit") ?? 50);
     const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(rawLimit, 200)) : 50;
     return send(res, 200, { imports: db().prepare(`SELECT id, source_type, source_name, fingerprint, status, imported,
-      skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, created_at, committed_at
+      skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, raw_file_id, created_at, committed_at
       FROM import_batches ORDER BY created_at DESC LIMIT ?`).all(limit).map((r: any) => ({
         ...r, error_rows: JSON.parse(r.error_rows_json), unmatched_clients: JSON.parse(r.unmatched_json),
         error_rows_json: undefined, unmatched_json: undefined,

@@ -152,6 +152,10 @@ export function fetchReviewItems(): Promise<{ items: ReviewItem[] }> {
   return apiFetch(`/api/review-items`);
 }
 
+export function fetchImports(): Promise<{ imports: Array<{ id: string; source_type: string; source_name?: string | null; status: string; imported: number; skipped: number; created_at: string; raw_file_id?: string | null }> }> {
+  return apiFetch(`/api/imports`);
+}
+
 export function approveRawFile(rawFileId: string): Promise<{ ok: boolean }> {
   return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/approve`, { method: 'POST', body: '{}' });
 }
