@@ -16,6 +16,7 @@ import { reattributeUntagged, resolveClient } from "./ingest.ts";
 import { getConnector } from "./connectors/index.ts";
 import { startScheduler } from "./jobs/scheduler.ts";
 import { configuredFolders, startFolderWatcher } from "./watcher.ts";
+import { createDeliverable, listDeliverables, linkTask, updateDeliverable } from "./deliverables.ts";
 import { log } from "./log.ts";
 import { approveRawFile, listReviewItems, recordRawCsv, stageRawCsv, undoRawFile } from "./staging.ts";
 
@@ -396,6 +397,20 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   if (m === "GET" && path === "/api/review-items") return send(res, 200, { items: listReviewItems() });
   if (m === "GET" && path === "/api/intake-jobs") {
     return send(res, 200, { jobs: db().prepare(`SELECT id, kind, path, fingerprint, status, attempts, raw_file_id, error_message, created_at, started_at, finished_at FROM intake_jobs ORDER BY id DESC LIMIT 100`).all() });
+  }
+  if (m === "GET" && path === "/api/deliverables") return send(res, 200, { deliverables: listDeliverables(u.searchParams.get("client_id") ?? undefined) });
+  if (m === "POST" && path === "/api/deliverables") {
+    try { return send(res, 201, { deliverable: createDeliverable(await readJson(req)) }); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "PATCH" && (match = path.match(/^\/api\/deliverables\/([^/]+)$/))) {
+    try { return send(res, 200, { deliverable: updateDeliverable(decodeURIComponent(match[1]), await readJson(req)) }); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "POST" && (match = path.match(/^\/api\/deliverables\/([^/]+)\/tasks$/))) {
+    const body = await readJson(req);
+    try { return send(res, 200, linkTask(decodeURIComponent(match[1]), Number(body.task_id))); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
   }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/approve$/))) {
     approveRawFile(decodeURIComponent(match[1]), "Founder");

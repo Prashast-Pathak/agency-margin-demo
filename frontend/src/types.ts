@@ -313,3 +313,19 @@ export interface ReviewItem {
   options: unknown[];
   decision?: string | null;
 }
+
+export interface Deliverable {
+  id: string;
+  client_id: string;
+  name: string;
+  scope_hours?: number | null;
+  budget_cents?: number | null;
+  due_date?: string | null;
+  owner_staff_id?: string | null;
+  status: 'planned' | 'in_progress' | 'at_risk' | 'blocked' | 'done' | 'cancelled';
+  source: string;
+  hours_used: number;
+  hours_remaining?: number | null;
+  overdue: boolean;
+  risk: string;
+}

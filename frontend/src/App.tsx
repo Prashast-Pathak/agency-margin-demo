@@ -20,7 +20,7 @@ import {
 import { fetchDashboard, fetchReviewItems, postClientAction } from './api';
 import { ClientDrawer } from './components/ClientDrawer';
 import { TeamCapacityPage } from './components/TeamCapacityPage';
-import { BriefPage, ChangeLogPage, ReportPage, SettingsPage } from './components/WorkspacePages';
+import { BriefPage, ChangeLogPage, DeliverablesPage, ReportPage, SettingsPage } from './components/WorkspacePages';
 import { ClientTable } from './components/ClientTable';
 import { EmailModal } from './components/EmailModal';
 import { SparklineCard } from './components/SparklineCard';
@@ -43,7 +43,7 @@ import {
   getStaleDays,
 } from './utils';
 
-type NavTab = 'overview' | 'team' | 'brief' | 'changelog' | 'report' | 'settings';
+type NavTab = 'overview' | 'team' | 'brief' | 'deliverables' | 'changelog' | 'report' | 'settings';
 
 function EmptyWorkspace({ onStart, progress = 0 }: { onStart: () => void; progress?: number }) {
   return (
@@ -65,7 +65,7 @@ function EmptyWorkspace({ onStart, progress = 0 }: { onStart: () => void; progre
 
 function parseHashNav(): NavTab {
   const h = location.hash.replace(/^#/, '');
-  if (h === 'team' || h === 'brief' || h === 'changelog' || h === 'report' || h === 'settings') {
+  if (h === 'team' || h === 'brief' || h === 'deliverables' || h === 'changelog' || h === 'report' || h === 'settings') {
     return h;
   }
   return 'overview';
@@ -438,6 +438,7 @@ export function App() {
                 ['overview', 'Overview'],
                 ['team', 'Team & Capacity'],
                 ['brief', 'AI Brief'],
+                ['deliverables', 'Deliverables'],
                 ['changelog', 'Change Log'],
                 ['report', 'Month-Close Report'],
                 ['settings', 'Settings'],
@@ -532,6 +533,8 @@ export function App() {
           ) : (
             loading && <p role="status">Loading AI brief…</p>
           )
+        ) : activeNav === 'deliverables' ? (
+          <DeliverablesPage clients={clients} onToast={showToast} />
         ) : activeNav === 'changelog' ? (
           <ChangeLogPage
             clients={clients}

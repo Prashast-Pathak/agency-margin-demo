@@ -12,6 +12,7 @@ const { createApp } = await import("../src/server.ts");
 const { getDashboard } = await import("../src/dashboard.ts");
 const { getOnboarding, updateOnboarding } = await import("../src/onboarding.ts");
 const { recordRawCsv, stageRawCsv, listReviewItems, approveRawFile, undoRawFile } = await import("../src/staging.ts");
+const { createDeliverable, updateDeliverable, listDeliverables } = await import("../src/deliverables.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -87,6 +88,26 @@ test("staging: duplicate evidence is ignored, approval closes review, undo super
     const row = blank.prepare("SELECT deleted, superseded FROM time_entries WHERE external_id='staged-1'").get() as any;
     assert.equal(row.deleted, 1);
     assert.equal(row.superseded, 1);
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("deliverables: validates scope and exposes risk from linked client effort", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    blank.prepare("INSERT INTO clients (id, name, monthly_retainer_usd, retainer_hours_cap) VALUES ('del-client','Delivery Client',10000,100)").run();
+    blank.prepare("INSERT INTO time_entries (client_id, source_system, external_id, hours, billable, hourly_cost_usd, logged_at) VALUES ('del-client','csv','del-time',12,1,50,'2026-12-01')").run();
+    const item = createDeliverable({ client_id: "del-client", name: "Launch report", scope_hours: 10, due_date: "2020-01-01" }, "tester");
+    assert.equal(item.hours_used, 12);
+    assert.equal(item.hours_remaining, -2);
+    assert.equal(item.risk, "at_risk");
+    const updated = updateDeliverable(item.id, { status: "done" }, "tester");
+    assert.equal(updated.status, "done");
+    assert.equal(listDeliverables("del-client").length, 1);
   } finally {
     setDb(existing);
     blank.close();

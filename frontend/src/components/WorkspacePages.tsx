@@ -17,8 +17,8 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { fetchChangelog, fetchSettings, generateBrief, saveSettings } from '../api';
-import type { ChangelogEntry, ClientRecord, DashboardData, SettingsData } from '../types';
+import { createDeliverable, fetchChangelog, fetchDeliverables, fetchSettings, generateBrief, saveSettings, updateDeliverable } from '../api';
+import type { ChangelogEntry, ClientRecord, DashboardData, Deliverable, SettingsData } from '../types';
 import {
   billingModelLabel,
   exportClientsCsv,
@@ -37,6 +37,19 @@ function getInitials(name: string): string {
 function parsePersonLabel(raw: string): { name: string; role: string } {
   const m = /^(.+?)\s*\(([^)]+)\)\s*$/.exec(raw);
   return m ? { name: m[1].trim(), role: m[2].trim() } : { name: raw, role: '' };
+}
+
+export function DeliverablesPage({ clients, onToast }: { clients: ClientRecord[]; onToast: (msg: string, isErr?: boolean) => void }) {
+  const [items, setItems] = useState<Deliverable[]>([]);
+  const [name, setName] = useState('');
+  const [clientId, setClientId] = useState(clients[0]?.id ?? '');
+  const [scope, setScope] = useState('');
+  const [due, setDue] = useState('');
+  const [loading, setLoading] = useState(true);
+  const load = async () => { setLoading(true); try { setItems((await fetchDeliverables()).deliverables); } catch (err) { onToast((err as Error).message, true); } finally { setLoading(false); } };
+  useEffect(() => { load(); }, []);
+  const add = async (e: React.FormEvent) => { e.preventDefault(); if (!clientId || !name.trim()) return; try { await createDeliverable({ client_id: clientId, name, scope_hours: scope ? Number(scope) : undefined, due_date: due || undefined }); setName(''); setScope(''); setDue(''); await load(); onToast('Deliverable added'); } catch (err) { onToast((err as Error).message, true); } };
+  return <section className="workspace-page" aria-labelledby="deliverables-title"><div className="page-heading"><div><p className="eyebrow">Delivery commitments</p><h1 id="deliverables-title">Deliverables</h1><p>Track the work promised to each client and surface risk before hours disappear into an uncategorized total.</p></div></div><div className="bento-card deliverables-add"><form onSubmit={add}><input className="field-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Deliverable name" aria-label="Deliverable name" /><select className="field-input" value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client">{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><input className="field-input num" value={scope} onChange={(e) => setScope(e.target.value)} placeholder="Scope hours" aria-label="Scope hours" /><input className="field-input" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" /><button className="pill-btn primary" type="submit">Add deliverable</button></form></div><div className="deliverables-list">{loading ? <div className="bento-card">Loading deliverables…</div> : items.length === 0 ? <div className="bento-card empty-review">No deliverables yet. Add the first commitment above.</div> : items.map((item) => <div className={`bento-card deliverable-row ${item.risk === 'at_risk' ? 'risk' : ''}`} key={item.id}><div><strong>{item.name}</strong><span>{clients.find((c) => c.id === item.client_id)?.name ?? item.client_id} · {item.hours_used}h used{item.scope_hours == null ? '' : ` / ${item.scope_hours}h scope`}</span></div><div className="deliverable-meta"><span className={`sem-pill ${item.risk === 'at_risk' ? 'amber' : item.status === 'done' ? 'green' : 'neutral'}`}>{item.risk === 'at_risk' ? 'At risk' : item.status.replace('_', ' ')}</span>{item.due_date && <span className="num">Due {item.due_date}</span>}<select className="field-input" value={item.status} onChange={async (e) => { try { await updateDeliverable(item.id, { status: e.target.value as Deliverable['status'] }); await load(); } catch (err) { onToast((err as Error).message, true); } }} aria-label={`Status for ${item.name}`}><option value="planned">Planned</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></select></div></div>)}</div></section>;
 }
 
 /* 1. Dedicated AI Margin Brief Page */

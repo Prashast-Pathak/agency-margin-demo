@@ -8,6 +8,7 @@ import type {
   UnattributedEntry,
   OnboardingState,
   ReviewItem,
+  Deliverable,
 } from './types';
 
 function getToken(): string {
@@ -141,6 +142,18 @@ export function approveRawFile(rawFileId: string): Promise<{ ok: boolean }> {
 
 export function undoRawFile(rawFileId: string): Promise<{ ok: boolean }> {
   return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/undo`, { method: 'POST', body: '{}' });
+}
+
+export function fetchDeliverables(): Promise<{ deliverables: Deliverable[] }> {
+  return apiFetch(`/api/deliverables`);
+}
+
+export function createDeliverable(payload: { client_id: string; name: string; scope_hours?: number; due_date?: string }): Promise<{ deliverable: Deliverable }> {
+  return apiFetch(`/api/deliverables`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateDeliverable(id: string, payload: { status: Deliverable['status'] }): Promise<{ deliverable: Deliverable }> {
+  return apiFetch(`/api/deliverables/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 
 export function saveSettings(payload: {

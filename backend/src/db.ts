@@ -351,6 +351,21 @@ const MIGRATIONS: [number, string][] = [
          last_scan_at TEXT,
          created_at TEXT NOT NULL DEFAULT (datetime('now'))
        );`],
+  [11, `CREATE TABLE IF NOT EXISTS deliverables (
+         id TEXT PRIMARY KEY,
+         client_id TEXT NOT NULL REFERENCES clients(id),
+         name TEXT NOT NULL,
+         scope_hours REAL,
+         budget_cents INTEGER,
+         due_date TEXT,
+         owner_staff_id TEXT,
+         status TEXT NOT NULL CHECK (status IN ('planned','in_progress','at_risk','blocked','done','cancelled')) DEFAULT 'planned',
+         source TEXT NOT NULL DEFAULT 'manual',
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+       );
+       CREATE INDEX IF NOT EXISTS ix_deliverables_client ON deliverables(client_id, due_date);
+       ALTER TABLE tasks ADD COLUMN deliverable_id TEXT REFERENCES deliverables(id);`],
 ];
 
 function migrate(d: DatabaseSync) {

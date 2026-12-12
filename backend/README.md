@@ -54,6 +54,10 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | GET | `/api/imports?limit=50` | import history and data-cleaning outcomes |
 | GET | `/api/review-items` | grouped staging decisions waiting for approval |
 | GET | `/api/intake-jobs` | durable folder-intake queue status |
+| GET | `/api/deliverables?client_id=...` | delivery commitments with hours-used and risk state |
+| POST | `/api/deliverables` | create a delivery commitment |
+| PATCH | `/api/deliverables/:id` | update status, scope, due date, or owner |
+| POST | `/api/deliverables/:id/tasks` | link an approved task to a deliverable |
 | POST | `/api/raw-files/:id/approve` | approve staged evidence for canonical reporting |
 | POST | `/api/raw-files/:id/undo` | supersede canonical rows from an import and recompute safely |
 | GET | `/api/integrations` | provider connection and latest sync health |

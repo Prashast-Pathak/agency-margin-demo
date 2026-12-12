@@ -3745,3 +3745,14 @@ MIT License, Copyright (c) monkey_8812 (Monkey Z)
 .review-item p { color:var(--text-secondary); font-size:12px; line-height:1.45; margin:4px 0; }
 .review-item span { color:var(--text-muted); font-size:11px; }
 .empty-review { color:var(--text-secondary); padding:18px 0; }
+.deliverables-add form { display:flex; flex-wrap:wrap; gap:9px; align-items:center; }
+.deliverables-add form .field-input { flex:1 1 150px; min-width:120px; }
+.deliverables-list { display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+.deliverable-row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.deliverable-row > div:first-child { display:flex; flex-direction:column; gap:5px; }
+.deliverable-row > div:first-child strong { color:var(--text-primary); font-size:14px; }
+.deliverable-row > div:first-child span { color:var(--text-secondary); font-size:12px; }
+.deliverable-row.risk { border-color:var(--amber-border); }
+.deliverable-meta { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.deliverable-meta .field-input { width:120px; padding:7px 9px; }
+@media (max-width:700px) { .deliverable-row { align-items:flex-start; flex-direction:column; } .deliverable-meta { justify-content:flex-start; } }
