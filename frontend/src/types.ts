@@ -262,6 +262,10 @@ export interface OnboardingState {
     sources_note: string;
     team_confirmed: boolean;
     targets_confirmed: boolean;
+    clients: Array<{ name: string; billing_model: 'retainer' | 'fixed_fee' | 'tm'; fee: number; hours_cap: number; overage_rate: number; renewal: string }>;
+    team_members: Array<{ name: string; role: string; salary: number; hourly_cost: number }>;
+    deliverables: Array<{ client_name: string; name: string; scope_hours: number; due_date: string; owner: string }>;
+    source_answers: { time: string; project: string; invoices: string; cadence: string; local_only: boolean; approver: string };
   };
   steps: OnboardingStep[];
   completed: number;

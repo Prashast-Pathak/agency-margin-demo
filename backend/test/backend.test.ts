@@ -108,11 +108,23 @@ test("onboarding: persists explicit setup decisions without inventing client dat
     const first = getOnboarding();
     assert.equal(first.completed, 0);
     assert.equal(first.steps.length, 8);
-    const next = updateOnboarding({ agency_name: "Example Studio", owner_name: "Owner", currency: "USD", timezone: "UTC" });
+    const next = updateOnboarding({
+      agency_name: "Example Studio", owner_name: "Owner", currency: "USD", timezone: "UTC",
+      clients: [{ name: "Known Client", billing_model: "retainer", fee: 5000, hours_cap: 80 }],
+      team_members: [{ name: "Aisha", role: "QA", salary: 120000 }],
+      deliverables: [{ client_name: "Known Client", name: "Launch", scope_hours: 40, due_date: "2026-12-20" }],
+      source_answers: { time: "Harvest", project: "ClickUp", invoices: "QuickBooks", cadence: "Weekly Monday", local_only: true, approver: "Owner" },
+    });
     assert.equal(next.steps.find((s) => s.id === "profile")?.done, true);
     assert.equal(next.steps.find((s) => s.id === "locale")?.done, true);
-    assert.equal(next.steps.find((s) => s.id === "clients")?.done, false);
-    assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM clients").get() as any).n, 0);
+    assert.equal(next.steps.find((s) => s.id === "clients")?.done, true);
+    assert.equal(next.steps.find((s) => s.id === "team")?.done, true);
+    assert.equal(next.steps.find((s) => s.id === "deliverables")?.done, true);
+    assert.equal(next.values.clients[0].name, "Known Client");
+    assert.equal(next.values.source_answers.time, "Harvest");
+    assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM clients").get() as any).n, 1);
+    assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM deliverables").get() as any).n, 1);
+    assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM user_cost_rates").get() as any).n, 1);
   } finally {
     setDb(existing);
     blank.close();

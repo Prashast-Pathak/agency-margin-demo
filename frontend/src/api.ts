@@ -204,11 +204,11 @@ export function removeWatchFolder(path: string): Promise<{ removed: string }> {
   return apiFetch(`/api/watch-folders`, { method: 'DELETE', body: JSON.stringify({ path }) });
 }
 
-export function createAction(payload: { subject_type: string; subject_id: string; kind: import('./types').ActionKind; note?: string; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
+export function createAction(payload: { subject_type: string; subject_id: string; kind: import('./types').ActionKind; owner?: string; due_date?: string; note?: string; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
   return apiFetch(`/api/actions`, { method: 'POST', body: JSON.stringify(payload) });
 }
 
-export function updateAction(id: string, payload: { status?: import('./types').ActionItem['status']; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
+export function updateAction(id: string, payload: { status?: import('./types').ActionItem['status']; owner?: string; due_date?: string; note?: string; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
   return apiFetch(`/api/actions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 

@@ -17,10 +17,10 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { authStatus, createOwner, fetchDashboard, fetchReviewItems, loginUser, postClientAction } from './api';
+import { authStatus, createOwner, fetchDashboard, fetchDeliverables, fetchReviewItems, loginUser, postClientAction } from './api';
 import { ClientDrawer } from './components/ClientDrawer';
 import { TeamCapacityPage } from './components/TeamCapacityPage';
-import { BriefPage, ChangeLogPage, DataSourcesPage, DeliverablesPage, ReportPage, SettingsPage } from './components/WorkspacePages';
+import { BriefPage, ChangeLogPage, DataSourcesPage, DeliverablesPage, ReportPage, ReviewInboxPage, SettingsPage } from './components/WorkspacePages';
 import { ClientTable } from './components/ClientTable';
 import { EmailModal } from './components/EmailModal';
 import { SparklineCard } from './components/SparklineCard';
@@ -32,7 +32,7 @@ import {
   SetupChecklistModal,
   UnattributedModal,
 } from './components/ModalsAndDrawers';
-import type { ClientActionType, ClientRecord, ClientStatus, DashboardData } from './types';
+import type { ClientActionType, ClientRecord, ClientStatus, DashboardData, Deliverable } from './types';
 import {
   computeSetupSteps,
   computeTeamMetrics,
@@ -43,7 +43,7 @@ import {
   getStaleDays,
 } from './utils';
 
-type NavTab = 'overview' | 'team' | 'brief' | 'deliverables' | 'data-sources' | 'changelog' | 'report' | 'settings';
+type NavTab = 'overview' | 'team' | 'brief' | 'deliverables' | 'data-sources' | 'review' | 'changelog' | 'report' | 'settings';
 
 function EmptyWorkspace({ onStart, progress = 0 }: { onStart: () => void; progress?: number }) {
   return (
@@ -75,7 +75,7 @@ function LoginModal({ onSuccess }: { onSuccess: () => void }) {
 
 function parseHashNav(): NavTab {
   const h = location.hash.replace(/^#/, '');
-  if (h === 'team' || h === 'brief' || h === 'deliverables' || h === 'data-sources' || h === 'changelog' || h === 'report' || h === 'settings') {
+  if (h === 'team' || h === 'brief' || h === 'deliverables' || h === 'data-sources' || h === 'review' || h === 'changelog' || h === 'report' || h === 'settings') {
     return h;
   }
   return 'overview';
@@ -104,6 +104,7 @@ export function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewItems, setReviewItems] = useState<import('./types').ReviewItem[]>([]);
+  const [atRiskDeliverables, setAtRiskDeliverables] = useState<Deliverable[]>([]);
 
   const [toast, setToast] = useState<{ msg: string; isErr?: boolean } | null>(null);
 
@@ -118,9 +119,10 @@ export function App() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [res, review] = await Promise.all([fetchDashboard(), fetchReviewItems()]);
+      const [res, review, deliverables] = await Promise.all([fetchDashboard(), fetchReviewItems(), fetchDeliverables()]);
       setData(res);
       setReviewItems(review.items);
+      setAtRiskDeliverables(deliverables.deliverables.filter((item) => item.risk === 'at_risk'));
       setError(null);
     } catch (err) {
       if ((err as Error).message === 'Unauthorized') setData(null);
@@ -466,6 +468,7 @@ export function App() {
                 {label}
               </button>
             ))}
+            {reviewItems.length > 0 && <button type="button" className={`nav-pill ${activeNav === 'review' ? 'active' : ''}`} onClick={() => handleNavClick('review')}>Review inbox <span className="nav-count">{reviewItems.length}</span></button>}
           </nav>
 
           <div className="top-nav-right">
@@ -548,6 +551,8 @@ export function App() {
           ) : (
             loading && <p role="status">Loading AI brief…</p>
           )
+        ) : activeNav === 'review' ? (
+          <ReviewInboxPage onToast={showToast} />
         ) : activeNav === 'deliverables' ? (
           <DeliverablesPage clients={clients} onToast={showToast} />
         ) : activeNav === 'data-sources' ? (
@@ -572,6 +577,7 @@ export function App() {
         ) : isLiveEmpty ? (
           <EmptyWorkspace onStart={() => setSetupOpen(true)} progress={setupDone} />
         ) : <>
+        {atRiskDeliverables.length > 0 && <section className="bento-card at-risk-overview" aria-labelledby="at-risk-title"><div className="page-section-head"><div><p className="eyebrow">Delivery risk</p><h2 id="at-risk-title">At-risk deliverables</h2><p>Commitments that need a human decision before margin is lost.</p></div><button type="button" className="pill-btn sm" onClick={() => handleNavClick('deliverables')}>Open all</button></div><div className="at-risk-list">{atRiskDeliverables.slice(0, 5).map((item) => <div className="at-risk-row" key={item.id}><div><strong>{item.name}</strong><span>{clients.find((client) => client.id === item.client_id)?.name ?? item.client_id} · {item.hours_used}h used{item.scope_hours == null ? '' : ` / ${item.scope_hours}h scope`}{item.projected_hours == null ? '' : ` · projected ${item.projected_hours}h`}</span><span>{item.risk_reason ?? 'Delivery requires review.'}</span></div><div className="deliverable-meta"><span className="sem-pill amber">Risk {item.risk_level}</span>{item.due_date && <span className="num">Due {item.due_date}</span>}<button type="button" className="pill-btn sm" onClick={() => handleNavClick('deliverables')}>Act</button></div></div>)}</div></section>}
         <section className="kpi-row-4" aria-label="Portfolio overview">
           {/* Card 1: Monthly Revenue */}
           <SparklineCard
