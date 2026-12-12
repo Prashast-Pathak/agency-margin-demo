@@ -298,4 +298,18 @@ export interface CsvImportResult {
   error_rows: number;
   unmatched_clients: string[];
   headers?: string[];
+  raw_file_id?: string;
+  duplicate?: boolean;
+  staged_rows?: number;
+  review_item_id?: number;
+}
+
+export interface ReviewItem {
+  id: number;
+  kind: string;
+  raw_file_id?: string | null;
+  staging_row_ids: number[];
+  question: string;
+  options: unknown[];
+  decision?: string | null;
 }

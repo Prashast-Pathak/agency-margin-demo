@@ -3738,3 +3738,10 @@ MIT License, Copyright (c) monkey_8812 (Monkey Z)
 .onboarding-inline-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .onboarding-footer { border-top:1px solid var(--border-subtle); display:flex; justify-content:flex-end; gap:8px; margin-top:28px; padding-top:14px; }
 @media (max-width:700px) { .onboarding-layout { grid-template-columns:1fr; gap:16px; } .onboarding-step-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .onboarding-editor { border-left:0; border-top:1px solid var(--border-subtle); padding:18px 0 0; } }
+.review-modal { width:min(720px,calc(100vw - 32px)); max-width:720px; }
+.review-list { display:flex; flex-direction:column; gap:10px; }
+.review-item { border:1px solid var(--border-subtle); background:var(--bg-subtle); border-radius:13px; padding:13px 14px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.review-item strong { color:var(--text-primary); font-size:13px; }
+.review-item p { color:var(--text-secondary); font-size:12px; line-height:1.45; margin:4px 0; }
+.review-item span { color:var(--text-muted); font-size:11px; }
+.empty-review { color:var(--text-secondary); padding:18px 0; }

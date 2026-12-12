@@ -51,7 +51,10 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | GET | `/api/dashboard?period=YYYY-MM` | sync health, completeness, 4 KPIs, client table, latest brief |
 | GET/POST | `/api/onboarding` | read or persist the eight-step workspace setup state |
 | GET | `/api/data-quality?period=YYYY-MM` | counts of unattributed rows, missing cost rates, and source-level issues |
-| GET | `/api/imports?limit=50` | import history and data-cleaning outcomes; raw files are never retained |
+| GET | `/api/imports?limit=50` | import history and data-cleaning outcomes |
+| GET | `/api/review-items` | grouped staging decisions waiting for approval |
+| POST | `/api/raw-files/:id/approve` | approve staged evidence for canonical reporting |
+| POST | `/api/raw-files/:id/undo` | supersede canonical rows from an import and recompute safely |
 | GET | `/api/integrations` | provider connection and latest sync health |
 | GET | `/api/sync/runs?limit=50&provider=harvest` | recent sync attempts and errors |
 | POST | `/api/integrations/:provider/reconnect` | returns `{authorize_url}` (Toggl: connects with API token) |
@@ -71,6 +74,6 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 4. Client mappings attach source projects/customers to agency clients. Unmatched records remain visible as **Unattributed / Needs Tagging**.
 5. The deterministic engine aggregates only accepted, non-deleted rows. `/api/data-quality` must be checked before treating a period as complete.
 
-For CSV, call `POST /api/import/csv` with `{ "csv": "...", "preview": true }` first. The response returns an `import_id` and fingerprint. Review `error_rows` and `unmatched_clients`, then repeat with `preview: false` and that `import_id` to commit the exact previewed file. If the file changes, the backend rejects the commit and requires a fresh preview. Import metadata is audited; raw files are never retained.
+For CSV, call `POST /api/import/csv` with `{ "csv": "...", "preview": true }` first. The response returns an `import_id`, fingerprint, raw-file id, staging count, and review item. Review `error_rows` and `unmatched_clients`, then repeat with `preview: false` and that `import_id` to approve and commit the exact previewed file. If the file changes, the backend rejects the commit and requires a fresh preview. Raw evidence is sealed at rest under `RAW_STORE_DIR`; metadata and every approval/undo decision are audited. Raw files are never emitted in logs.
 
 Mapping refs: time entries match on project id, then `client:<id>`; ClickUp `list:/folder:/space:<id>`; Asana `project:<gid>`; QuickBooks `customer:<id>`; Xero `contact:<id>`.

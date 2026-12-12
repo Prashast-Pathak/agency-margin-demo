@@ -17,7 +17,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { fetchDashboard, postClientAction } from './api';
+import { fetchDashboard, fetchReviewItems, postClientAction } from './api';
 import { ClientDrawer } from './components/ClientDrawer';
 import { TeamCapacityPage } from './components/TeamCapacityPage';
 import { BriefPage, ChangeLogPage, ReportPage, SettingsPage } from './components/WorkspacePages';
@@ -28,6 +28,7 @@ import {
   CalcModal,
   type CalcModalState,
   CsvImportModal,
+  ReviewInboxModal,
   SetupChecklistModal,
   UnattributedModal,
 } from './components/ModalsAndDrawers';
@@ -91,6 +92,8 @@ export function App() {
   const [csvOpen, setCsvOpen] = useState(false);
   const [unattribOpen, setUnattribOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewItems, setReviewItems] = useState<import('./types').ReviewItem[]>([]);
 
   const [toast, setToast] = useState<{ msg: string; isErr?: boolean } | null>(null);
 
@@ -105,8 +108,9 @@ export function App() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const res = await fetchDashboard();
+      const [res, review] = await Promise.all([fetchDashboard(), fetchReviewItems()]);
       setData(res);
+      setReviewItems(review.items);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -198,7 +202,7 @@ export function App() {
   const staleDays = getStaleDays(data);
   const missingRatesCount = data?.missing_cost_rates_count ?? 0;
   const showAlertStrip = Boolean(
-    data && (completenessPct < 97 || staleDays > 3 || missingRatesCount > 0),
+    data && (completenessPct < 97 || staleDays > 3 || missingRatesCount > 0 || reviewItems.length > 0),
   );
 
   // Calc Breakdown openers
@@ -473,6 +477,7 @@ export function App() {
             <div className="alert-strip-left">
               <AlertTriangle size={16} color="var(--amber)" />
               <span className="num">
+                {reviewItems.length > 0 && `${reviewItems.length} import review item${reviewItems.length === 1 ? '' : 's'} need approval. `}
                 {completenessPct < 97 &&
                   `Data completeness is ${completenessPct}% (${data?.data_completeness?.untagged_entries ?? 0} untagged entries · ${data?.data_completeness?.untagged_hours ?? 0}h). `}
                 {staleDays > 3 && `Feeds last updated ${staleDays}d ago. `}
@@ -480,6 +485,11 @@ export function App() {
               </span>
             </div>
             <div className="alert-strip-actions">
+              {reviewItems.length > 0 && (
+                <button type="button" className="pill-btn sm" onClick={() => setReviewOpen(true)}>
+                  Review imports
+                </button>
+              )}
               {completenessPct < 97 && (
                 <button type="button" className="pill-btn sm" onClick={() => setUnattribOpen(true)}>
                   Map untagged entries
@@ -795,6 +805,14 @@ export function App() {
           else if (target === 'unattributed') setUnattribOpen(true);
           else if (target === 'brief') handleNavClick('brief');
         }}
+      />
+
+      <ReviewInboxModal
+        open={reviewOpen}
+        items={reviewItems}
+        onClose={() => setReviewOpen(false)}
+        onRefresh={loadDashboard}
+        onToast={showToast}
       />
 
       {toast && (

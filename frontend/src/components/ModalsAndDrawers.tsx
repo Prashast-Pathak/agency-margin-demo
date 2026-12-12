@@ -5,12 +5,14 @@ import {
   fetchUnattributed,
   importCsv,
   saveOnboarding,
+  approveRawFile,
 } from '../api';
 import type {
   ClientRecord,
   CsvImportResult,
   DashboardData,
   OnboardingState,
+  ReviewItem,
   UnattributedEntry,
 } from '../types';
 
@@ -21,6 +23,31 @@ export interface CalcModalState {
   summaryRows: Array<{ label: string; value: string }>;
   detailRows?: Array<{ left: string; right: string }>;
   note?: string;
+}
+
+export function ReviewInboxModal({
+  open,
+  items,
+  onClose,
+  onRefresh,
+  onToast,
+}: {
+  open: boolean;
+  items: ReviewItem[];
+  onClose: () => void;
+  onRefresh: () => void;
+  onToast: (message: string, isError?: boolean) => void;
+}) {
+  if (!open) return null;
+  const approve = async (rawFileId: string | null | undefined) => {
+    if (!rawFileId) return;
+    try { await approveRawFile(rawFileId); onToast('Import approved for canonical reporting'); onRefresh(); }
+    catch (err) { onToast((err as Error).message, true); }
+  };
+  return <div className="overlay" onClick={onClose}><div className="modal-card review-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Review inbox">
+    <div className="modal-head"><div><strong>Review inbox</strong><div className="onboarding-subtitle">Nothing enters canonical reporting until you approve it.</div></div><button type="button" className="close-x" onClick={onClose} aria-label="Close modal"><X size={15} /></button></div>
+    <div className="modal-body">{items.length === 0 ? <div className="empty-review">No import decisions are waiting.</div> : <div className="review-list">{items.map((item) => <div className="review-item" key={item.id}><div><strong>{item.kind === 'csv_import' ? 'CSV import review' : item.kind}</strong><p>{item.question}</p><span>{item.staging_row_ids.length} staging row{item.staging_row_ids.length === 1 ? '' : 's'} · raw evidence retained</span></div><button type="button" className="pill-btn primary sm" disabled={!item.raw_file_id} onClick={() => approve(item.raw_file_id)}>Approve file</button></div>)}</div>}</div>
+  </div></div>;
 }
 
 export function CalcModal({

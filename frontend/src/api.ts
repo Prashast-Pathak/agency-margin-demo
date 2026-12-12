@@ -7,6 +7,7 @@ import type {
   SettingsData,
   UnattributedEntry,
   OnboardingState,
+  ReviewItem,
 } from './types';
 
 function getToken(): string {
@@ -128,6 +129,18 @@ export function fetchOnboarding(): Promise<OnboardingState> {
 
 export function saveOnboarding(payload: Partial<OnboardingState['values']> & { actor?: string }): Promise<OnboardingState> {
   return apiFetch(`/api/onboarding`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function fetchReviewItems(): Promise<{ items: ReviewItem[] }> {
+  return apiFetch(`/api/review-items`);
+}
+
+export function approveRawFile(rawFileId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/approve`, { method: 'POST', body: '{}' });
+}
+
+export function undoRawFile(rawFileId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/undo`, { method: 'POST', body: '{}' });
 }
 
 export function saveSettings(payload: {

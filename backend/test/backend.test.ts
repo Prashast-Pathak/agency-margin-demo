@@ -11,6 +11,7 @@ const { numbersAreGrounded, fillPlaceholders, templateBrief, buildBriefInput } =
 const { createApp } = await import("../src/server.ts");
 const { getDashboard } = await import("../src/dashboard.ts");
 const { getOnboarding, updateOnboarding } = await import("../src/onboarding.ts");
+const { recordRawCsv, stageRawCsv, listReviewItems, approveRawFile, undoRawFile } = await import("../src/staging.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -62,6 +63,30 @@ test("onboarding: persists explicit setup decisions without inventing client dat
     assert.equal(next.steps.find((s) => s.id === "locale")?.done, true);
     assert.equal(next.steps.find((s) => s.id === "clients")?.done, false);
     assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM clients").get() as any).n, 0);
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("staging: duplicate evidence is ignored, approval closes review, undo supersedes canonical rows", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    const csv = "project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,alex,2,true,50,2026-12-01\n";
+    const raw = recordRawCsv(csv, "review.csv", "tester");
+    const staged = stageRawCsv(raw.id, csv);
+    assert.equal(staged.rows, 1);
+    assert.equal(listReviewItems().length, 1);
+    assert.equal(recordRawCsv(csv, "review-again.csv", "tester").duplicate, true);
+    approveRawFile(raw.id, "tester");
+    assert.equal(listReviewItems().length, 0);
+    blank.prepare("INSERT INTO time_entries (source_system, external_id, hours, billable, hourly_cost_usd, logged_at, raw_file_id, staging_row_id) VALUES ('csv','staged-1',2,1,50,'2026-12-01',?,?)").run(raw.id, 1);
+    undoRawFile(raw.id, "tester");
+    const row = blank.prepare("SELECT deleted, superseded FROM time_entries WHERE external_id='staged-1'").get() as any;
+    assert.equal(row.deleted, 1);
+    assert.equal(row.superseded, 1);
   } finally {
     setDb(existing);
     blank.close();

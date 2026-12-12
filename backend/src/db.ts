@@ -267,6 +267,69 @@ const MIGRATIONS: [number, string][] = [
        FROM client_metrics;
        DROP TABLE client_metrics;
        ALTER TABLE client_metrics_new RENAME TO client_metrics;`],
+  [9, `CREATE TABLE IF NOT EXISTS raw_files (
+         id TEXT PRIMARY KEY,
+         sha256 TEXT NOT NULL UNIQUE,
+         source_profile_id TEXT,
+         feed TEXT NOT NULL,
+         original_name TEXT,
+         received_at TEXT NOT NULL DEFAULT (datetime('now')),
+         size INTEGER NOT NULL,
+         stored_path TEXT NOT NULL,
+         status TEXT NOT NULL CHECK (status IN ('received','staged','approved','held','superseded','duplicate')),
+         retention_until TEXT,
+         actor TEXT NOT NULL
+       );
+       CREATE TABLE IF NOT EXISTS staging_rows (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         raw_file_id TEXT NOT NULL REFERENCES raw_files(id),
+         row_no INTEGER NOT NULL,
+         original_json TEXT NOT NULL,
+         normalized_json TEXT NOT NULL,
+         entity_key TEXT,
+         confidence REAL NOT NULL DEFAULT 0,
+         status TEXT NOT NULL CHECK (status IN ('auto','review','approved','rejected','superseded')),
+         issues_json TEXT NOT NULL DEFAULT '[]',
+         UNIQUE(raw_file_id, row_no)
+       );
+       CREATE INDEX IF NOT EXISTS ix_staging_status ON staging_rows(status, raw_file_id);
+       CREATE TABLE IF NOT EXISTS transformations (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         staging_row_id INTEGER NOT NULL REFERENCES staging_rows(id),
+         field TEXT NOT NULL,
+         original TEXT,
+         normalized TEXT,
+         rule TEXT NOT NULL,
+         confidence REAL NOT NULL DEFAULT 1
+       );
+       CREATE TABLE IF NOT EXISTS review_items (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         kind TEXT NOT NULL,
+         staging_row_ids_json TEXT NOT NULL,
+         question TEXT NOT NULL,
+         options_json TEXT NOT NULL DEFAULT '[]',
+         decided_by TEXT,
+         decision TEXT,
+         decided_at TEXT
+       );
+       CREATE TABLE IF NOT EXISTS aliases (
+         kind TEXT NOT NULL CHECK (kind IN ('client','staff','project')),
+         raw_value TEXT NOT NULL,
+         canonical_id TEXT NOT NULL,
+         created_by TEXT NOT NULL,
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         PRIMARY KEY(kind, raw_value)
+       );
+       ALTER TABLE time_entries ADD COLUMN staging_row_id INTEGER REFERENCES staging_rows(id);
+       ALTER TABLE time_entries ADD COLUMN raw_file_id TEXT REFERENCES raw_files(id);
+       ALTER TABLE time_entries ADD COLUMN superseded INTEGER NOT NULL DEFAULT 0;
+       ALTER TABLE invoices_costs ADD COLUMN staging_row_id INTEGER REFERENCES staging_rows(id);
+       ALTER TABLE invoices_costs ADD COLUMN raw_file_id TEXT REFERENCES raw_files(id);
+       ALTER TABLE invoices_costs ADD COLUMN superseded INTEGER NOT NULL DEFAULT 0;
+       ALTER TABLE tasks ADD COLUMN staging_row_id INTEGER REFERENCES staging_rows(id);
+       ALTER TABLE tasks ADD COLUMN raw_file_id TEXT REFERENCES raw_files(id);
+       ALTER TABLE tasks ADD COLUMN superseded INTEGER NOT NULL DEFAULT 0;
+       ALTER TABLE import_batches ADD COLUMN raw_file_id TEXT REFERENCES raw_files(id);`],
 ];
 
 function migrate(d: DatabaseSync) {
