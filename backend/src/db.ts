@@ -427,6 +427,7 @@ const MIGRATIONS: [number, string][] = [
        ALTER TABLE intake_jobs ADD COLUMN next_run_at TEXT;
        ALTER TABLE intake_jobs ADD COLUMN locked_by TEXT;
        ALTER TABLE intake_jobs ADD COLUMN locked_until TEXT;`],
+  [17, `ALTER TABLE actions ADD COLUMN recovered_cents INTEGER NOT NULL DEFAULT 0;`],
 ];
 
 function migrate(d: DatabaseSync) {

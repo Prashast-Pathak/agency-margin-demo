@@ -144,10 +144,11 @@ test("deliverables: validates scope and exposes risk from linked client effort",
 });
 
 test("actions: open work is auditable and can be resolved", () => {
-  const created = createAction({ subject_type: "deliverable", subject_id: "del-1", kind: "change_order", note: "Confirm scope", include_in_close: true }, "tester") as any;
+  const created = createAction({ subject_type: "deliverable", subject_id: "del-1", kind: "change_order", note: "Confirm scope", include_in_close: true, recovered_cents: 125000 }, "tester") as any;
   assert.equal(listActions("open").length, 1);
   const done = updateAction(created.id, { status: "done" }, "tester") as any;
   assert.equal(done.status, "done");
+  assert.equal(done.recovered_cents, 125000);
   assert.equal(listActions("open").length, 0);
   assert.ok((db().prepare("SELECT 1 FROM audit_log WHERE entity_type = 'action' AND entity_id = ? AND action = 'update'").get(created.id)));
 });

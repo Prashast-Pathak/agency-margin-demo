@@ -22,8 +22,10 @@ export function createAction(input: Record<string, unknown>, actor = "Founder") 
   const dueDate = input.due_date == null ? null : String(input.due_date).slice(0, 10) || null;
   const note = input.note == null ? null : String(input.note).trim().slice(0, 1000) || null;
   const include = input.include_in_close === true ? 1 : 0;
-  db().prepare(`INSERT INTO actions (id, subject_type, subject_id, kind, owner, due_date, status, created_from_rule, note, include_in_close)
-    VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`).run(id, subjectType, subjectId, kind, owner, dueDate, String(input.created_from_rule ?? "manual").slice(0, 200), note, include);
+  const recovered = input.recovered_cents == null ? 0 : Number(input.recovered_cents);
+  if (!Number.isInteger(recovered) || recovered < 0) throw new Error("recovered_cents must be a non-negative integer");
+  db().prepare(`INSERT INTO actions (id, subject_type, subject_id, kind, owner, due_date, status, created_from_rule, note, include_in_close, recovered_cents)
+    VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`).run(id, subjectType, subjectId, kind, owner, dueDate, String(input.created_from_rule ?? "manual").slice(0, 200), note, include, recovered);
   db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('action', ?, 'create', ?, ?)")
     .run(id, actor, JSON.stringify({ subject_type: subjectType, subject_id: subjectId, kind }));
   return db().prepare("SELECT * FROM actions WHERE id = ?").get(id);
@@ -37,8 +39,10 @@ export function updateAction(id: string, input: Record<string, unknown>, actor =
   const owner = input.owner === undefined ? current.owner : (String(input.owner).trim().slice(0, 120) || null);
   const note = input.note === undefined ? current.note : (String(input.note).trim().slice(0, 1000) || null);
   const include = input.include_in_close === undefined ? current.include_in_close : (input.include_in_close === true ? 1 : 0);
-  db().prepare("UPDATE actions SET status = ?, owner = ?, note = ?, include_in_close = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(status, owner, note, include, id);
+  const recovered = input.recovered_cents === undefined ? current.recovered_cents : Number(input.recovered_cents);
+  if (!Number.isInteger(recovered) || recovered < 0) throw new Error("recovered_cents must be a non-negative integer");
+  db().prepare("UPDATE actions SET status = ?, owner = ?, note = ?, include_in_close = ?, recovered_cents = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(status, owner, note, include, recovered, id);
   db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('action', ?, 'update', ?, ?)")
     .run(id, actor, JSON.stringify({ status }));
   return db().prepare("SELECT * FROM actions WHERE id = ?").get(id);

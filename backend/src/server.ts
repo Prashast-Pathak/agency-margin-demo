@@ -484,6 +484,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { jobs: db().prepare(`SELECT id, kind, path, fingerprint, status, attempts, raw_file_id, error_message, created_at, started_at, finished_at FROM intake_jobs ORDER BY id DESC LIMIT 100`).all() });
   }
   if (m === "GET" && path === "/api/actions") return send(res, 200, { actions: listActions(u.searchParams.get("status") ?? undefined) });
+  if (m === "GET" && path === "/api/month-close") {
+    const actions = db().prepare("SELECT * FROM actions WHERE include_in_close = 1 ORDER BY status = 'done', due_date IS NULL, due_date").all();
+    const recovered_cents = (actions as any[]).reduce((sum, action) => sum + Number(action.recovered_cents ?? 0), 0);
+    return send(res, 200, { actions, recovered_cents });
+  }
   if (m === "GET" && path === "/api/data-sources") return send(res, 200, { sources: listDataSources() });
   if (m === "PATCH" && (match = path.match(/^\/api\/data-sources\/([^/]+)$/))) {
     requireRole("owner", "delivery_lead");

@@ -176,8 +176,16 @@ export function fetchActions(): Promise<{ actions: import('./types').ActionItem[
   return apiFetch(`/api/actions`);
 }
 
-export function fetchDataSources(): Promise<{ sources: Array<{ id: string; name: string; kind: string; health: string; last_received_at?: string | null; cadence_label?: string | null }> }> {
+export function fetchMonthClose(): Promise<{ actions: import('./types').ActionItem[]; recovered_cents: number }> {
+  return apiFetch(`/api/month-close`);
+}
+
+export function fetchDataSources(): Promise<{ sources: Array<{ id: string; name: string; kind: string; health: string; last_received_at?: string | null; cadence_label?: string | null; cadence_weekday?: number | null; expected_message?: string | null }> }> {
   return apiFetch(`/api/data-sources`);
+}
+
+export function updateDataSource(id: string, payload: { cadence_label: string | null; cadence_weekday: number | null }) {
+  return apiFetch(`/api/data-sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 
 export function createAction(payload: { subject_type: string; subject_id: string; kind: import('./types').ActionKind; note?: string; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {

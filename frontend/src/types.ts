@@ -345,4 +345,5 @@ export interface ActionItem {
   status: 'open' | 'in_progress' | 'done' | 'snoozed';
   note?: string | null;
   include_in_close: number;
+  recovered_cents?: number;
 }

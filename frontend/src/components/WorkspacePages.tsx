@@ -17,7 +17,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { createAction, createDeliverable, fetchActions, fetchChangelog, fetchDataSources, fetchDeliverables, fetchSettings, generateBrief, saveSettings, updateAction, updateDeliverable } from '../api';
+import { createAction, createDeliverable, fetchActions, fetchChangelog, fetchDataSources, fetchDeliverables, fetchMonthClose, fetchSettings, generateBrief, saveSettings, updateAction, updateDataSource, updateDeliverable } from '../api';
 import type { ActionItem, ChangelogEntry, ClientRecord, DashboardData, Deliverable, SettingsData } from '../types';
 import {
   billingModelLabel,
@@ -61,9 +61,15 @@ export function DeliverablesPage({ clients, onToast }: { clients: ClientRecord[]
 }
 
 export function DataSourcesPage({ onToast }: { onToast: (msg: string, isErr?: boolean) => void }) {
-  const [sources, setSources] = useState<Array<{ id: string; name: string; kind: string; health: string; last_received_at?: string | null; cadence_label?: string | null }>>([]);
-  useEffect(() => { fetchDataSources().then((r) => setSources(r.sources)).catch((e) => onToast((e as Error).message, true)); }, []);
-  return <section className="workspace-page" aria-labelledby="sources-title"><div className="page-heading"><div><p className="eyebrow">Local intake</p><h1 id="sources-title">Data sources</h1><p>Named report formats are remembered, checked for structural drift, and held for review before they can change KPIs.</p></div></div><div className="deliverables-list">{sources.length === 0 ? <div className="bento-card empty-review">No named feeds yet. The first named preview creates a source profile.</div> : sources.map((source) => <div className="bento-card deliverable-row" key={source.id}><div><strong>{source.name}</strong><span>{source.kind} · {source.health === 'received' ? `last received ${source.last_received_at ?? 'recently'}` : 'not received yet'}</span></div><div className="deliverable-meta"><span className={`sem-pill ${source.health === 'received' ? 'green' : 'amber'}`}>{source.health.replace('_', ' ')}</span>{source.cadence_label && <span>{source.cadence_label}</span>}<button type="button" className="pill-btn sm" onClick={() => onToast('Cadence is configured through the source profile API')}>Set cadence</button></div></div>)}</div></section>;
+  const [sources, setSources] = useState<Array<{ id: string; name: string; kind: string; health: string; last_received_at?: string | null; cadence_label?: string | null; cadence_weekday?: number | null; expected_message?: string | null }>>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [cadenceLabel, setCadenceLabel] = useState('Weekly');
+  const [cadenceWeekday, setCadenceWeekday] = useState('1');
+  const load = async () => { try { const r = await fetchDataSources(); setSources(r.sources); } catch (e) { onToast((e as Error).message, true); } };
+  useEffect(() => { load(); }, []);
+  const beginEdit = (source: typeof sources[number]) => { setEditingId(source.id); setCadenceLabel(source.cadence_label ?? 'Weekly'); setCadenceWeekday(String(source.cadence_weekday ?? 1)); };
+  const saveCadence = async () => { if (!editingId) return; try { await updateDataSource(editingId, { cadence_label: cadenceLabel.trim() || null, cadence_weekday: cadenceLabel.trim() ? Number(cadenceWeekday) : null }); setEditingId(null); await load(); onToast('Cadence saved'); } catch (e) { onToast((e as Error).message, true); } };
+  return <section className="workspace-page" aria-labelledby="sources-title"><div className="page-heading"><div><p className="eyebrow">Local intake</p><h1 id="sources-title">Data sources</h1><p>Named report formats are remembered, checked for structural drift, and held for review before they can change KPIs.</p></div></div><div className="deliverables-list">{sources.length === 0 ? <div className="bento-card empty-review">No named feeds yet. The first named preview creates a source profile.</div> : sources.map((source) => <div className="bento-card deliverable-row" key={source.id}><div><strong>{source.name}</strong><span>{source.kind} · {source.health === 'received' ? `last received ${source.last_received_at ?? 'recently'}` : 'not received yet'}</span>{source.expected_message && <span>{source.expected_message}</span>}</div><div className="deliverable-meta"><span className={`sem-pill ${source.health === 'received' ? 'green' : source.health === 'late' ? 'amber' : 'neutral'}`}>{source.health.replace('_', ' ')}</span>{source.cadence_label && <span>{source.cadence_label}</span>}<button type="button" className="pill-btn sm" onClick={() => beginEdit(source)}>Set cadence</button>{editingId === source.id && <><input className="field-input" value={cadenceLabel} onChange={(e) => setCadenceLabel(e.target.value)} aria-label={`Cadence label for ${source.name}`} placeholder="Weekly" /><select className="field-input" value={cadenceWeekday} onChange={(e) => setCadenceWeekday(e.target.value)} aria-label={`Cadence day for ${source.name}`}><option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option></select><button type="button" className="pill-btn sm" onClick={saveCadence}>Save</button></>}</div></div>)}</div></section>;
 }
 
 /* 1. Dedicated AI Margin Brief Page */
@@ -566,6 +572,9 @@ export function ReportPage({
   hideMoney: boolean;
   onSelectClient: (c: ClientRecord) => void;
 }) {
+  const [monthCloseActions, setMonthCloseActions] = useState<ActionItem[]>([]);
+  const [recoveredCents, setRecoveredCents] = useState(0);
+  useEffect(() => { fetchMonthClose().then((result) => { setMonthCloseActions(result.actions); setRecoveredCents(result.recovered_cents); }).catch(() => {}); }, [data.period_month]);
   const totalRev = data.kpis.monthly_retainer_revenue.value_usd;
   const projMargin = data.kpis.net_delivery_margin.value_pct;
   const mtdMargin = data.kpis.net_delivery_margin.mtd_prorated_margin_pct ?? projMargin;
@@ -673,6 +682,11 @@ export function ReportPage({
             </button>
           </div>
         </div>
+
+        <section className="bento-card" aria-labelledby="close-actions-title">
+          <div className="capacity-head"><div><h2 id="close-actions-title">Month-close actions</h2><p className="capacity-summary">Open decisions and recovered value are carried into the close package.</p></div><strong className="num">Recovered: {formatUSD(recoveredCents / 100, hideMoney)}</strong></div>
+          {monthCloseActions.length === 0 ? <p className="empty-review">No actions included in this close.</p> : <div className="deliverables-list">{monthCloseActions.map((action) => <div className="deliverable-row" key={action.id}><div><strong>{action.kind.replace('_', ' ')}</strong><span>{action.note || action.subject_id} · {action.status}</span></div><span className="num">{formatUSD((action.recovered_cents ?? 0) / 100, hideMoney)}</span></div>)}</div>}
+        </section>
 
         <div className="table-wrap">
           <div className="table-scroll">
