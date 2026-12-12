@@ -32,7 +32,9 @@ export function listBackups() {
 
 function rotateBackups() {
   const files = listBackups();
-  for (const item of files.slice(11)) {
+  // Keep seven newest daily snapshots plus four weekly samples from the older tail.
+  const keep = new Set([...files.slice(0, 7), ...files.slice(7).filter((_, index) => index % 7 === 0).slice(0, 4)].map((item) => item.name));
+  for (const item of files.filter((candidate) => !keep.has(candidate.name))) {
     try { unlinkSync(item.path); } catch { /* next run retries */ }
     const raw = item.path.replace(/\.sqlite\.sealed$/, ".raw.json.sealed");
     try { unlinkSync(raw); } catch { /* paired file may already be gone */ }

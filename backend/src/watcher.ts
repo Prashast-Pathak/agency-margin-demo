@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { db } from "./db.ts";
 import { recordRawCsv, stageRawCsv } from "./staging.ts";
 import { log } from "./log.ts";
@@ -29,24 +29,25 @@ export function scanFolder(path: string): number {
 
 export function runIntakeJobs(limit = 5): { succeeded: number; failed: number } {
   const d = db();
-  const jobs = d.prepare("SELECT id, path, fingerprint FROM intake_jobs WHERE status IN ('queued','failed') AND attempts < 5 ORDER BY id LIMIT ?").all(Math.max(1, Math.min(limit, 20))) as { id: number; path: string; fingerprint: string | null }[];
+  const jobs = d.prepare("SELECT id, path, fingerprint, attempts FROM intake_jobs WHERE status IN ('queued','failed') AND attempts < 5 AND (next_run_at IS NULL OR next_run_at <= datetime('now')) ORDER BY id LIMIT ?").all(Math.max(1, Math.min(limit, 20))) as { id: number; path: string; fingerprint: string | null; attempts: number }[];
   let succeeded = 0, failed = 0;
   for (const job of jobs) {
-    d.prepare("UPDATE intake_jobs SET status = 'running', attempts = attempts + 1, started_at = datetime('now'), error_message = NULL WHERE id = ?").run(job.id);
+    d.prepare("UPDATE intake_jobs SET status = 'running', attempts = attempts + 1, started_at = datetime('now'), error_message = NULL, locked_by = ?, locked_until = datetime('now', '+10 minutes') WHERE id = ?").run(randomUUID(), job.id);
     try {
       const stat = statSync(job.path);
       const currentFingerprint = createHash("sha256").update(`${job.path}\0${stat.size}\0${stat.mtimeMs}`).digest("hex");
       if (job.fingerprint && currentFingerprint !== job.fingerprint) {
-        d.prepare("UPDATE intake_jobs SET status = 'queued', attempts = attempts - 1, error_message = 'File changed while being written', finished_at = NULL WHERE id = ?").run(job.id);
+        d.prepare("UPDATE intake_jobs SET status = 'queued', attempts = attempts - 1, error_message = 'File changed while being written', finished_at = NULL, locked_by = NULL, locked_until = NULL WHERE id = ?").run(job.id);
         continue;
       }
       const csv = readFileSync(job.path, "utf8");
       const raw = recordRawCsv(csv, job.path.split("/").pop() ?? null, "folder-watcher");
       if (!raw.duplicate) stageRawCsv(raw.id, csv, "Folder intake requires review before approval");
-      d.prepare("UPDATE intake_jobs SET status = 'succeeded', raw_file_id = ?, finished_at = datetime('now') WHERE id = ?").run(raw.id, job.id);
+      d.prepare("UPDATE intake_jobs SET status = 'succeeded', raw_file_id = ?, finished_at = datetime('now'), next_run_at = NULL, locked_by = NULL, locked_until = NULL WHERE id = ?").run(raw.id, job.id);
       succeeded++;
     } catch (err) {
-      d.prepare("UPDATE intake_jobs SET status = 'failed', error_message = ?, finished_at = datetime('now') WHERE id = ?").run(String((err as Error).message).slice(0, 300), job.id);
+      const retryAt = new Date(Date.now() + Math.min(60 * 60_000, 5_000 * (2 ** Math.max(0, job.attempts)))).toISOString().replace("T", " ").slice(0, 19);
+      d.prepare("UPDATE intake_jobs SET status = 'failed', error_message = ?, finished_at = datetime('now'), next_run_at = ?, locked_by = NULL, locked_until = NULL WHERE id = ?").run(String((err as Error).message).slice(0, 300), retryAt, job.id);
       failed++;
       log.warn("intake job failed", { job_id: job.id });
     }
@@ -55,6 +56,7 @@ export function runIntakeJobs(limit = 5): { succeeded: number; failed: number } 
 }
 
 export function startFolderWatcher(folders: string[]) {
+  db().prepare("UPDATE intake_jobs SET status = 'queued', error_message = 'Recovered after process restart', locked_by = NULL, locked_until = NULL WHERE status = 'running'").run();
   const watchers: FSWatcher[] = [];
   const timers = new Map<string, NodeJS.Timeout>();
   const rescan = () => folders.forEach((folder) => { try { scanFolder(folder); } catch { /* next periodic scan retries */ } });

@@ -16,6 +16,8 @@ const { createDeliverable, updateDeliverable, listDeliverables } = await import(
 const { createUser, login, contextFromRequest } = await import("../src/auth.ts");
 const { backupNow, listBackups } = await import("../src/backup.ts");
 const { restoreBackup } = await import("../src/restore.ts");
+const { createAction, listActions, updateAction } = await import("../src/actions.ts");
+const { importCsvFeed } = await import("../src/csvFeeds.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -137,6 +139,26 @@ test("deliverables: validates scope and exposes risk from linked client effort",
     setDb(existing);
     blank.close();
   }
+});
+
+test("actions: open work is auditable and can be resolved", () => {
+  const created = createAction({ subject_type: "deliverable", subject_id: "del-1", kind: "change_order", note: "Confirm scope", include_in_close: true }, "tester") as any;
+  assert.equal(listActions("open").length, 1);
+  const done = updateAction(created.id, { status: "done" }, "tester") as any;
+  assert.equal(done.status, "done");
+  assert.equal(listActions("open").length, 0);
+  assert.ok((db().prepare("SELECT 1 FROM audit_log WHERE entity_type = 'action' AND entity_id = ? AND action = 'update'").get(created.id)));
+});
+
+test("csv feeds: revenue and task files use the same validated promotion path", () => {
+  const d = db();
+  d.prepare("INSERT OR IGNORE INTO clients (id, name, monthly_retainer_usd, retainer_hours_cap) VALUES ('feed-client','Feed Client',1000,10)").run();
+  const revenue = importCsvFeed("external_id,client_id,revenue_usd,period_month\ninv-1,feed-client,1250.50,2026-12", "revenue");
+  const tasks = importCsvFeed("external_id,client_id,name,status,in_scope\ntask-1,feed-client,Launch,open,true", "tasks");
+  assert.equal(revenue.imported, 1);
+  assert.equal(tasks.imported, 1);
+  assert.equal((d.prepare("SELECT revenue_usd FROM invoices_costs WHERE external_id = 'inv-1'").get() as any).revenue_usd, 1250.5);
+  assert.equal((d.prepare("SELECT name FROM tasks WHERE external_id = 'task-1'").get() as any).name, "Launch");
 });
 
 test("auth: scrypt account creates a session context with a role and rejects bad passwords", () => {
@@ -294,6 +316,18 @@ test("api: auth, dashboard shape, approve-email validation", async () => {
     assert.equal(cb.status, 302); // forged state never connects; generic redirect, no upstream error text
     assert.match(cb.headers.get("location") ?? "", /integration_error=harvest/);
     assert.equal((db().prepare("SELECT COUNT(*) n FROM oauth_tokens WHERE provider='harvest' AND status='Connected'").get() as any).n, 0);
+  } finally { srv.close(); }
+});
+
+test("auth: repeated login failures are rate-limited", async () => {
+  const srv = createApp().listen(0);
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  try {
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      statuses.push((await fetch(`${url}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "nobody", password: "wrong-password" }) })).status);
+    }
+    assert.ok(statuses.includes(429));
   } finally { srv.close(); }
 });
 
@@ -475,6 +509,22 @@ test("api: POST /api/import/csv validates, upserts idempotently, and aggregates"
     assert.equal(r2.skipped, 3);
     const count = (db().prepare("SELECT COUNT(*) n FROM time_entries WHERE source_system = 'csv'").get() as any).n;
     assert.equal(count, 2);
+  } finally { srv.close(); }
+});
+
+test("api: named source header drift is held while approved data remains untouched", async () => {
+  const srv = createApp().listen(0);
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  const H = { authorization: "Bearer test-token", "content-type": "application/json" };
+  const csv = "project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,u1,1,true,50,2026-12-01";
+  try {
+    const first = await (await fetch(`${url}/api/import/csv`, { method: "POST", headers: H, body: JSON.stringify({ csv, preview: true, source_name: "weekly-time" }) })).json();
+    assert.equal(first.held, undefined);
+    const changed = "project_id,person,hours,billable,hourly_cost_usd,logged_at\np1,u1,1,true,50,2026-12-01";
+    const second = await (await fetch(`${url}/api/import/csv`, { method: "POST", headers: H, body: JSON.stringify({ csv: changed, preview: true, source_name: "weekly-time" }) })).json();
+    assert.equal(second.held, true);
+    assert.equal(second.structural_drift, true);
+    assert.equal((db().prepare("SELECT status FROM raw_files WHERE id = ?").get(second.raw_file_id) as any).status, "held");
   } finally { srv.close(); }
 });
 

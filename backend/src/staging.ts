@@ -7,7 +7,7 @@ import { seal } from "./crypto.ts";
 
 export type RawFileResult = { id: string; sha256: string; duplicate: boolean; status: string };
 
-export function recordRawCsv(csv: string, originalName: string | null, actor: string): RawFileResult {
+export function recordRawCsv(csv: string, originalName: string | null, actor: string, feed = "csv"): RawFileResult {
   const d = db();
   const sha256 = createHash("sha256").update(csv.replace(/\r\n?/g, "\n"), "utf8").digest("hex");
   const existing = d.prepare("SELECT id, status FROM raw_files WHERE sha256 = ?").get(sha256) as { id: string; status: string } | undefined;
@@ -22,7 +22,7 @@ export function recordRawCsv(csv: string, originalName: string | null, actor: st
   writeFileSync(storedPath, seal(csv)!, { mode: 0o600, flag: "wx" });
   tx(d, () => {
     d.prepare(`INSERT INTO raw_files (id, sha256, feed, original_name, size, stored_path, status, actor)
-      VALUES (?, ?, 'csv', ?, ?, ?, 'received', ?)`).run(id, sha256, originalName, Buffer.byteLength(csv, "utf8"), storedPath, actor);
+      VALUES (?, ?, ?, ?, ?, ?, 'received', ?)`).run(id, sha256, feed, originalName, Buffer.byteLength(csv, "utf8"), storedPath, actor);
     d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('raw_file', ?, 'received', ?, ?)")
       .run(id, actor, JSON.stringify({ sha256, size: Buffer.byteLength(csv, "utf8"), feed: "csv" }));
   });

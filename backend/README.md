@@ -56,6 +56,10 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | GET | `/api/imports?limit=50` | import history and data-cleaning outcomes |
 | GET | `/api/review-items` | grouped staging decisions waiting for approval |
 | GET | `/api/intake-jobs` | durable folder-intake queue status |
+| GET | `/api/actions` | open delivery actions, optionally filtered by status |
+| POST/PATCH | `/api/actions[/id]` | create or resolve a delivery action; every transition is audited |
+| GET/PATCH | `/api/data-sources[/id]` | named feed profiles, last received state, and expected cadence |
+| GET | `/api/support-bundle` | diagnostic metadata/counts without business rows or secrets |
 | GET | `/api/deliverables?client_id=...` | delivery commitments with hours-used and risk state |
 | POST | `/api/deliverables` | create a delivery commitment |
 | PATCH | `/api/deliverables/:id` | update status, scope, due date, or owner |
@@ -88,12 +92,12 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 4. Client mappings attach source projects/customers to agency clients. Unmatched records remain visible as **Unattributed / Needs Tagging**.
 5. The deterministic engine aggregates only accepted, non-deleted rows. `/api/data-quality` must be checked before treating a period as complete.
 
-For CSV, call `POST /api/import/csv` with `{ "csv": "...", "preview": true }` first. The response returns an `import_id`, fingerprint, raw-file id, staging count, and review item. Review `error_rows` and `unmatched_clients`, then repeat with `preview: false` and that `import_id` to approve and commit the exact previewed file. If the file changes, the backend rejects the commit and requires a fresh preview. Raw evidence is sealed at rest under `RAW_STORE_DIR`; metadata and every approval/undo decision are audited. Raw files are never emitted in logs.
+For CSV, call `POST /api/import/csv` with `{ "source_type": "time|revenue|tasks", "csv": "...", "preview": true }` first. The response returns an `import_id`, fingerprint, raw-file id, staging count, and review item. Review `error_rows` and `unmatched_clients`, then repeat with `preview: false` and that `import_id` to approve and commit the exact previewed file. If the file changes, the backend rejects the commit and requires a fresh preview. Named feeds create a source profile from the first header signature; later header changes are held as structural drift and do not alter live canonical data. Raw evidence is sealed at rest under `RAW_STORE_DIR`; metadata and every approval/undo decision are audited. Raw files are never emitted in logs.
 
 Mapping refs: time entries match on project id, then `client:<id>`; ClickUp `list:/folder:/space:<id>`; Asana `project:<gid>`; QuickBooks `customer:<id>`; Xero `contact:<id>`.
 
 ### Local inbox watcher
 
-Set `INBOX_DIRS=/path/to/client/inbox,/path/to/another/inbox` when MarginBrief runs on the client’s computer. Only CSV files are queued; a stable file is fingerprinted and placed in the durable `intake_jobs` table. The watcher scans on filesystem events and every 60 seconds as a fallback. Jobs read the file, seal the raw evidence, create staging rows, and stop at the review inbox—folder intake never silently promotes data into KPIs.
+Set `INBOX_DIRS=/path/to/client/inbox,/path/to/another/inbox` when MarginBrief runs on the client’s computer. CSV files are allow-listed, fingerprinted, and placed in the durable `intake_jobs` table. The watcher scans on filesystem events and every 60 seconds as a fallback, waits for the fingerprint to remain stable, recovers running jobs after restart, and retries failures with bounded exponential backoff. Jobs read the file, seal the raw evidence, create staging rows, and stop at the review inbox—folder intake never silently promotes data into KPIs.
 
-Backups run daily at 03:10 UTC and can be created with `npm run backup` or the owner-only `POST /api/backups`. Restore is deliberately a separate, explicit operation: `npm run restore -- --backup <file.sqlite.sealed> --confirm` verifies SQLite integrity before replacing the database and restoring the sealed raw store.
+Backups run daily at 03:10 UTC and can be created with `npm run backup` or the owner-only `POST /api/backups`. Restore is deliberately a separate, explicit operation: `npm run restore -- --backup <file.sqlite.sealed> --confirm` verifies SQLite integrity before replacing the database and restoring the sealed raw store. `/api/support-bundle` is safe to attach to support: it contains versions, configuration shape, schema version, counts, and error-code aggregates, never client names, amounts, raw rows, tokens, or secrets.

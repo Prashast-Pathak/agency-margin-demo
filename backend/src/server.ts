@@ -21,6 +21,11 @@ import { contextFromRequest, createUser, login, logout, roleAllowed, sessionToke
 import { backupNow, listBackups } from "./backup.ts";
 import { log } from "./log.ts";
 import { approveRawFile, listReviewItems, recordRawCsv, stageRawCsv, undoRawFile } from "./staging.ts";
+import { createAction, listActions, updateAction } from "./actions.ts";
+import { markSourceReceived, matchSourceProfile } from "./sourceProfiles.ts";
+import { supportBundle } from "./support.ts";
+import { importCsvFeed } from "./csvFeeds.ts";
+import { listDataSources, updateDataSource } from "./dataSources.ts";
 
 class HttpErr extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
@@ -435,7 +440,25 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   if (m === "GET" && path === "/api/intake-jobs") {
     return send(res, 200, { jobs: db().prepare(`SELECT id, kind, path, fingerprint, status, attempts, raw_file_id, error_message, created_at, started_at, finished_at FROM intake_jobs ORDER BY id DESC LIMIT 100`).all() });
   }
+  if (m === "GET" && path === "/api/actions") return send(res, 200, { actions: listActions(u.searchParams.get("status") ?? undefined) });
+  if (m === "GET" && path === "/api/data-sources") return send(res, 200, { sources: listDataSources() });
+  if (m === "PATCH" && (match = path.match(/^\/api\/data-sources\/([^/]+)$/))) {
+    requireRole("owner", "delivery_lead");
+    try { return send(res, 200, { source: updateDataSource(decodeURIComponent(match[1]), await readJson(req)) }); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "POST" && path === "/api/actions") {
+    requireRole("owner", "delivery_lead", "finance");
+    try { return send(res, 201, { action: createAction(await readJson(req), auth.username) }); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "PATCH" && (match = path.match(/^\/api\/actions\/([^/]+)$/))) {
+    requireRole("owner", "delivery_lead", "finance");
+    try { return send(res, 200, { action: updateAction(decodeURIComponent(match[1]), await readJson(req), auth.username) }); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
   if (m === "GET" && path === "/api/backups") return send(res, 200, { backups: listBackups().map(({ name }) => ({ name })) });
+  if (m === "GET" && path === "/api/support-bundle") return send(res, 200, supportBundle());
   if (m === "POST" && path === "/api/backups") { requireRole("owner"); return send(res, 201, backupNow()); }
   if (m === "GET" && path === "/api/deliverables") return send(res, 200, { deliverables: listDeliverables(u.searchParams.get("client_id") ?? undefined) });
   if (m === "POST" && path === "/api/deliverables") {
@@ -524,6 +547,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const b = await readJson(req);
     if (!b || typeof b !== "object" || typeof b.csv !== "string") throw new HttpErr(400, "csv string required");
     const preview = b.preview === true;
+    const sourceType = ["time", "revenue", "tasks"].includes(String(b.source_type)) ? String(b.source_type) : "time";
+    const feedKind = sourceType as "time" | "revenue" | "tasks";
     const fingerprint = importFingerprint(b.csv);
     const actor = typeof b.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
     const existingBatch = !preview && typeof b.import_id === "string" && b.import_id.trim()
@@ -536,15 +561,27 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     const raw = existingBatch?.raw_file_id
       ? { id: existingBatch.raw_file_id, sha256: fingerprint, duplicate: false, status: "staged" }
-      : recordRawCsv(b.csv, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, actor);
-    let result: ReturnType<typeof importCsvTimeEntries>;
+      : recordRawCsv(b.csv, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, actor, feedKind);
+    const sourceName = typeof b.source_name === "string" && b.source_name.trim() ? b.source_name.trim().slice(0, 200) : null;
+    const incomingHeaders = parseCsvLine(b.csv.replace(/\r\n?/g, "\n").split("\n")[0] ?? "") ?? [];
+    const sourceProfile = matchSourceProfile(sourceName, feedKind, incomingHeaders);
+    if (sourceProfile.profile && sourceProfile.structuralDrift) {
+      const reason = "STRUCTURAL DRIFT: report headers changed. Previous approved data remains live.";
+      const staged = raw.status === "received" ? stageRawCsv(raw.id, b.csv, reason) : { rows: 0, review_item_id: 0 };
+      db().prepare("UPDATE raw_files SET status = 'held', source_profile_id = ? WHERE id = ?").run(sourceProfile.profile.id, raw.id);
+      const importId = randomUUID();
+      db().prepare(`INSERT INTO import_batches
+        (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, raw_file_id)
+        VALUES (?, 'csv', ?, ?, 'previewed', 0, 0, 0, 0, ?, '[]', ?, ?)`)
+        .run(importId, sourceName, fingerprint, JSON.stringify([{ row: 1, reason }]), actor, raw.id);
+      return send(res, 200, { preview: true, held: true, structural_drift: true, import_id: importId, fingerprint, raw_file_id: raw.id, staged_rows: staged.rows, review_item_id: staged.review_item_id, error_rows: [{ row: 1, reason }], unmatched_clients: [], headers: incomingHeaders });
+    }
+    if (sourceProfile.profile) db().prepare("UPDATE raw_files SET source_profile_id = ? WHERE id = ?").run(sourceProfile.profile.id, raw.id);
+    let result: any;
     try {
-      result = importCsvTimeEntries(b.csv, {
-        preview,
-        column_map: b.column_map,
-        client_map: b.client_map,
-        raw_file_id: raw.id,
-      });
+      result = feedKind === "time"
+        ? importCsvTimeEntries(b.csv, { preview, column_map: b.column_map, client_map: b.client_map, raw_file_id: raw.id })
+        : importCsvFeed(b.csv, feedKind, { preview, client_map: b.client_map, raw_file_id: raw.id });
     } catch (error) {
       if (!preview) throw error;
       const reason = `Structural drift: ${(error as Error).message}`;
@@ -552,8 +589,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       const importId = randomUUID();
       db().prepare(`INSERT INTO import_batches
         (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, raw_file_id)
-        VALUES (?, 'csv', ?, ?, 'previewed', 0, 0, 0, 0, ?, '[]', ?, ?)`).run(
-        importId, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
+        VALUES (?, ?, ?, ?, 'previewed', 0, 0, 0, 0, ?, '[]', ?, ?)`).run(
+        importId, feedKind, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
         JSON.stringify([{ row: 1, reason }]), actor, raw.id);
       return send(res, 200, { preview: true, held: true, structural_drift: true, import_id: importId, fingerprint, raw_file_id: raw.id, staged_rows: staged.rows, review_item_id: staged.review_item_id, error_rows: [{ row: 1, reason }], unmatched_clients: [], headers: parseCsvLine(b.csv.split(/\r?\n/)[0]) ?? [] });
     }
@@ -562,8 +599,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
       const importId = randomUUID();
       db().prepare(`INSERT INTO import_batches
         (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, raw_file_id)
-        VALUES (?, 'csv', ?, ?, 'previewed', 0, ?, ?, ?, ?, ?, ?, ?)`).run(
-        importId, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
+        VALUES (?, ?, ?, ?, 'previewed', 0, ?, ?, ?, ?, ?, ?, ?)`).run(
+        importId, feedKind, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
         result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), actor, raw.id);
       return send(res, 200, {
         preview: true,
@@ -586,14 +623,15 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const importId = typeof b.import_id === "string" && b.import_id.trim() ? b.import_id.trim() : randomUUID();
     db().prepare(`INSERT OR IGNORE INTO import_batches
       (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, committed_at, raw_file_id)
-      VALUES (?, 'csv', ?, ?, 'committed', ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)`).run(
-        importId, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
+      VALUES (?, ?, ?, ?, 'committed', ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)`).run(
+        importId, feedKind, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
         result.imported, result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), actor, raw.id);
     db().prepare("UPDATE import_batches SET status = 'committed', imported = ?, skipped = ?, new_count = ?, already_imported = ?, error_rows_json = ?, unmatched_json = ?, committed_at = datetime('now') WHERE id = ?")
       .run(result.imported, result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), importId);
     db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('csv_import', ?, 'import_csv', ?, ?)")
       .run(importId, actor,
         JSON.stringify({ imported: result.imported, skipped: result.skipped }));
+    markSourceReceived(sourceProfile.profile?.id);
     return send(res, 200, {
       import_id: importId,
       fingerprint,

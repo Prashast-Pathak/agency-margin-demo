@@ -19,6 +19,7 @@ export type BriefInput = {
     overage_hours: number; unbilled_overage_usd: number; projected_unbilled_usd: number; net_margin_pct: number;
     out_of_scope_tasks: string[];
   }[];
+  open_actions: { kind: string; subject_type: string; subject_id: string; due_date: string | null; status: string }[];
   email_target: { client: string; contact_email: string | null } | null;
 };
 
@@ -45,6 +46,7 @@ export function buildBriefInput(period = currentPeriod()): BriefInput & { _email
     out_of_scope_tasks: (oos.all(r.client_id) as any[]).map((t) => String(t.name).slice(0, 80)),
   }));
   const top = rows[0];
+  const openActions = d.prepare("SELECT kind, subject_type, subject_id, due_date, status FROM actions WHERE status != 'done' ORDER BY due_date IS NULL, due_date LIMIT 10").all() as any[];
   return {
     period_month: period,
     portfolio: {
@@ -54,6 +56,7 @@ export function buildBriefInput(period = currentPeriod()): BriefInput & { _email
       untagged_entries: p.untagged_entries,
     },
     anomalies,
+    open_actions: openActions.map((a) => ({ kind: String(a.kind), subject_type: String(a.subject_type), subject_id: String(a.subject_id), due_date: a.due_date ?? null, status: String(a.status) })),
     email_target: top ? { client: top.name, contact_email: top.contact_email } : null,
     _email_client_id: top?.client_id ?? null,
   };
@@ -75,6 +78,8 @@ export function templateBrief(input: BriefInput, clientId: string | null): Brief
   });
   if (bullets.length < 3 && input.portfolio.untagged_entries > 0)
     bullets.push(`Data completeness at ${input.portfolio.data_completeness_pct}%: ${input.portfolio.untagged_entries} untagged time entries need attribution.`);
+  if (bullets.length < 3 && input.open_actions.length > 0)
+    bullets.push("Open delivery actions remain in the action loop and should be reviewed before month close.");
   if (bullets.length === 0) bullets.push(`All clients healthy; portfolio net margin ${input.portfolio.net_margin_pct}% vs ${input.portfolio.target_margin_pct}% target.`);
   return { bullets, email: templateEmail(input, clientId), generator: "template" };
 }

@@ -394,6 +394,39 @@ const MIGRATIONS: [number, string][] = [
          UNIQUE(entity_type, entity_id, raw_file_id)
        );
        CREATE INDEX IF NOT EXISTS ix_canonical_history_raw ON canonical_history(raw_file_id);`],
+  [15, `CREATE TABLE IF NOT EXISTS source_profiles (
+         id TEXT PRIMARY KEY,
+         name TEXT NOT NULL,
+         kind TEXT NOT NULL CHECK (kind IN ('time','revenue','tasks','deliverables')),
+         header_signature TEXT NOT NULL,
+         column_map_json TEXT NOT NULL DEFAULT '{}',
+         value_rules_json TEXT NOT NULL DEFAULT '{}',
+         version INTEGER NOT NULL DEFAULT 1,
+         cadence_weekday INTEGER,
+         cadence_label TEXT,
+         last_received_at TEXT,
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         UNIQUE(name, kind, header_signature)
+       );
+       CREATE TABLE IF NOT EXISTS actions (
+         id TEXT PRIMARY KEY,
+         subject_type TEXT NOT NULL,
+         subject_id TEXT NOT NULL,
+         kind TEXT NOT NULL CHECK (kind IN ('change_order','email','reassign','reduce_scope','absorb','snooze','resolve')),
+         owner TEXT,
+         due_date TEXT,
+         status TEXT NOT NULL CHECK (status IN ('open','in_progress','done','snoozed')) DEFAULT 'open',
+         created_from_rule TEXT,
+         note TEXT,
+         include_in_close INTEGER NOT NULL DEFAULT 0,
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+       );
+       CREATE INDEX IF NOT EXISTS ix_actions_status ON actions(status, due_date);`],
+  [16, `ALTER TABLE intake_jobs ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}';
+       ALTER TABLE intake_jobs ADD COLUMN next_run_at TEXT;
+       ALTER TABLE intake_jobs ADD COLUMN locked_by TEXT;
+       ALTER TABLE intake_jobs ADD COLUMN locked_until TEXT;`],
 ];
 
 function migrate(d: DatabaseSync) {

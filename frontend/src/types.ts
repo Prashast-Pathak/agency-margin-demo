@@ -329,3 +329,16 @@ export interface Deliverable {
   overdue: boolean;
   risk: string;
 }
+
+export type ActionKind = 'change_order' | 'email' | 'reassign' | 'reduce_scope' | 'absorb' | 'snooze' | 'resolve';
+export interface ActionItem {
+  id: string;
+  subject_type: string;
+  subject_id: string;
+  kind: ActionKind;
+  owner?: string | null;
+  due_date?: string | null;
+  status: 'open' | 'in_progress' | 'done' | 'snoozed';
+  note?: string | null;
+  include_in_close: number;
+}

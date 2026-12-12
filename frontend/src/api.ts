@@ -172,6 +172,22 @@ export function updateDeliverable(id: string, payload: { status: Deliverable['st
   return apiFetch(`/api/deliverables/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 
+export function fetchActions(): Promise<{ actions: import('./types').ActionItem[] }> {
+  return apiFetch(`/api/actions`);
+}
+
+export function fetchDataSources(): Promise<{ sources: Array<{ id: string; name: string; kind: string; health: string; last_received_at?: string | null; cadence_label?: string | null }> }> {
+  return apiFetch(`/api/data-sources`);
+}
+
+export function createAction(payload: { subject_type: string; subject_id: string; kind: import('./types').ActionKind; note?: string; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
+  return apiFetch(`/api/actions`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateAction(id: string, payload: { status?: import('./types').ActionItem['status']; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
+  return apiFetch(`/api/actions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+}
+
 export function saveSettings(payload: {
   target_margin: number;
   watch_threshold: number;

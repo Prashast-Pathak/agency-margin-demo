@@ -20,7 +20,7 @@ import {
 import { authStatus, createOwner, fetchDashboard, fetchReviewItems, loginUser, postClientAction } from './api';
 import { ClientDrawer } from './components/ClientDrawer';
 import { TeamCapacityPage } from './components/TeamCapacityPage';
-import { BriefPage, ChangeLogPage, DeliverablesPage, ReportPage, SettingsPage } from './components/WorkspacePages';
+import { BriefPage, ChangeLogPage, DataSourcesPage, DeliverablesPage, ReportPage, SettingsPage } from './components/WorkspacePages';
 import { ClientTable } from './components/ClientTable';
 import { EmailModal } from './components/EmailModal';
 import { SparklineCard } from './components/SparklineCard';
@@ -43,7 +43,7 @@ import {
   getStaleDays,
 } from './utils';
 
-type NavTab = 'overview' | 'team' | 'brief' | 'deliverables' | 'changelog' | 'report' | 'settings';
+type NavTab = 'overview' | 'team' | 'brief' | 'deliverables' | 'data-sources' | 'changelog' | 'report' | 'settings';
 
 function EmptyWorkspace({ onStart, progress = 0 }: { onStart: () => void; progress?: number }) {
   return (
@@ -75,7 +75,7 @@ function LoginModal({ onSuccess }: { onSuccess: () => void }) {
 
 function parseHashNav(): NavTab {
   const h = location.hash.replace(/^#/, '');
-  if (h === 'team' || h === 'brief' || h === 'deliverables' || h === 'changelog' || h === 'report' || h === 'settings') {
+  if (h === 'team' || h === 'brief' || h === 'deliverables' || h === 'data-sources' || h === 'changelog' || h === 'report' || h === 'settings') {
     return h;
   }
   return 'overview';
@@ -451,6 +451,7 @@ export function App() {
                 ['team', 'Team & Capacity'],
                 ['brief', 'AI Brief'],
                 ['deliverables', 'Deliverables'],
+                ['data-sources', 'Data sources'],
                 ['changelog', 'Change Log'],
                 ['report', 'Month-Close Report'],
                 ['settings', 'Settings'],
@@ -549,6 +550,8 @@ export function App() {
           )
         ) : activeNav === 'deliverables' ? (
           <DeliverablesPage clients={clients} onToast={showToast} />
+        ) : activeNav === 'data-sources' ? (
+          <DataSourcesPage onToast={showToast} />
         ) : activeNav === 'changelog' ? (
           <ChangeLogPage
             clients={clients}
