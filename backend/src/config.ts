@@ -20,6 +20,7 @@ const num = (k: string, d: number) => {
 const str = (k: string, d = "") => process.env[k] ?? d;
 
 export const config = {
+  nodeEnv: str("NODE_ENV", "development"),
   port: num("PORT", 8787),
   dbPath: resolve(ROOT, str("DB_PATH", "./data/agency.db")),
   apiToken: str("API_TOKEN"),
@@ -36,5 +37,24 @@ export const config = {
   emailFrom: str("EMAIL_FROM", "delivery@youragency.com"),
   agencyTz: str("AGENCY_TZ", "UTC"),
   webhookSecret: str("WEBHOOK_SECRET"),
+  maxBodyBytes: num("MAX_BODY_BYTES", 1_000_000),
+  trustProxy: str("TRUST_PROXY") === "1",
   env: (k: string) => str(k),
 };
+
+/** Fail closed for production misconfiguration while keeping local demo setup frictionless. */
+export function startupConfigErrors(): string[] {
+  const errors: string[] = [];
+  if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65_535) {
+    errors.push("PORT must be an integer between 1 and 65535");
+  }
+  if (!Number.isInteger(config.maxBodyBytes) || config.maxBodyBytes < 1_024 || config.maxBodyBytes > 10_000_000) {
+    errors.push("MAX_BODY_BYTES must be between 1024 and 10000000");
+  }
+  if (config.nodeEnv === "production") {
+    if (config.apiToken.length < 32) errors.push("API_TOKEN must be at least 32 characters in production");
+    if (config.tokenEncKey.length < 32) errors.push("TOKEN_ENC_KEY must be at least 32 characters in production");
+    if (!/^https:\/\//i.test(config.publicBaseUrl)) errors.push("PUBLIC_BASE_URL must use https:// in production");
+  }
+  return errors;
+}

@@ -10,6 +10,10 @@ npm test
 ```
 Open `http://localhost:8787/?token=<API_TOKEN>` once; the page stores the token and hydrates from the API.
 
+## Production baseline
+
+Set `NODE_ENV=production`, a 32+ character `API_TOKEN`, a 32+ character `TOKEN_ENC_KEY`, and an HTTPS `PUBLIC_BASE_URL`. Production startup refuses to run with invalid security configuration. `/api/health` is a liveness check; `/api/ready` verifies database readiness. Every response includes an `x-request-id` for support and incident tracing.
+
 ## Layout
 | File | Role |
 |---|---|

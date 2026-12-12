@@ -77,8 +77,15 @@ test("api: auth, dashboard shape, approve-email validation", async () => {
   const url = `http://127.0.0.1:${(srv.address() as any).port}`;
   const H = { authorization: "Bearer test-token", "content-type": "application/json" };
   try {
+    const health = await fetch(`${url}/api/health`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
+    const ready = await fetch(`${url}/api/ready`);
+    assert.equal(ready.status, 200);
+    assert.equal((await ready.json()).checks.database, "ok");
     assert.equal((await fetch(`${url}/api/dashboard`)).status, 401);
     const dash = await (await fetch(`${url}/api/dashboard`, { headers: H })).json();
+    assert.match((await fetch(`${url}/api/dashboard`, { headers: H })).headers.get("x-request-id") ?? "", /^[0-9a-f-]{36}$/);
     for (const k of ["sync_health", "data_completeness", "kpis", "clients", "brief"]) assert.ok(k in dash, k);
     assert.equal((await fetch(`${url}/api/dashboard?period=bad`, { headers: H })).status, 400);
     const bad = await fetch(`${url}/api/brief/approve-email`, { method: "POST", headers: H, body: JSON.stringify({ to: "a@b.co, c@d.co", subject: "x", body: "y", approved_by: "me" }) });

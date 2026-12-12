@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createHash, timingSafeEqual } from "node:crypto";
-import { config, ROOT } from "./config.ts";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { config, ROOT, startupConfigErrors } from "./config.ts";
 import { db, tx, currentPeriod } from "./db.ts";
 import { getDashboard } from "./dashboard.ts";
 import { beginReconnect, completeReconnect } from "./oauth.ts";
@@ -24,7 +24,7 @@ const send = (res: ServerResponse, status: number, body: unknown, headers: Recor
 
 async function readJson(req: IncomingMessage): Promise<any> {
   let size = 0; const chunks: Buffer[] = [];
-  for await (const c of req) { size += c.length; if (size > 1_000_000) throw new HttpErr(413, "Body too large"); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > config.maxBodyBytes) throw new HttpErr(413, "Body too large"); chunks.push(c); }
   if (!chunks.length) return {};
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new HttpErr(400, "Invalid JSON"); }
 }
@@ -54,7 +54,7 @@ const overLimit = (key: string, limit: number) => (hits.get(key)?.n ?? 0) >= lim
 
 /** Client IP. Behind a reverse proxy set TRUST_PROXY=1 so X-Forwarded-For (left-most hop) is used. */
 function clientIp(req: IncomingMessage): string {
-  if (process.env.TRUST_PROXY === "1") {
+  if (config.trustProxy) {
     const xff = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
     if (xff) return xff;
   }
@@ -316,12 +316,21 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   const ip = clientIp(req);
 
   if (m === "GET" && (path === "/" || path === "/index.html")) {
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     return res.end(readFileSync(FRONTEND));
   }
   if (m === "GET" && path === "/api/health") {
     db().prepare("SELECT 1").get();
-    return send(res, 200, { ok: true });
+    return send(res, 200, { ok: true, service: "marginbrief", time: new Date().toISOString() });
+  }
+  if (m === "GET" && path === "/api/ready") {
+    try {
+      db().prepare("SELECT 1").get();
+      return send(res, 200, { ok: true, checks: { database: "ok" } });
+    } catch (e) {
+      log.error("readiness check failed", { err: String(e) });
+      return send(res, 503, { ok: false, checks: { database: "failed" } });
+    }
   }
   // OAuth callback comes from the provider's redirect: protected by single-use state, not bearer auth.
   if (m === "GET" && (match = path.match(/^\/api\/integrations\/([a-z]+)\/callback$/))) {
@@ -555,25 +564,30 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 
 export function createApp() {
   const server = createServer((req, res) => {
+    const requestId = randomUUID();
+    res.setHeader("x-request-id", requestId);
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("referrer-policy", "no-referrer");
     res.setHeader("x-frame-options", "DENY");
+    res.setHeader("content-security-policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
     handle(req, res).catch((e) => {
       const status = e instanceof HttpErr ? e.status : (e?.status ?? 500);
-      if (status >= 500) log.error("request failed", { url: redactUrl(req.url), err: String(e?.stack ?? e) });
+      if (status >= 500) log.error("request failed", { request_id: requestId, url: redactUrl(req.url), err: String(e?.stack ?? e) });
       if (res.headersSent) return res.end();
-      send(res, status, { error: status >= 500 ? "Internal error" : e.message });
+      send(res, status, { error: status >= 500 ? "Internal error" : e.message, request_id: requestId }, { "x-request-id": requestId });
     });
   });
   server.requestTimeout = 120_000;   // long enough for a manual multi-provider sync
   server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 65_000;
+  server.maxHeadersCount = 100;
   return server;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const prod = process.env.NODE_ENV === "production";
-  if (prod && (!config.apiToken || !config.tokenEncKey)) {
-    log.error("refusing to start: API_TOKEN and TOKEN_ENC_KEY are required when NODE_ENV=production");
+  const configErrors = startupConfigErrors();
+  if (configErrors.length) {
+    log.error("refusing to start: invalid configuration", { errors: configErrors });
     process.exit(1);
   }
   if (!config.apiToken) log.warn("API_TOKEN not set: API is unauthenticated (dev mode only)");
