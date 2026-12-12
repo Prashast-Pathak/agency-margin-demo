@@ -355,6 +355,7 @@ test("api: csv preview with column_map/client_map, client actions, settings, cha
     assert.equal(preview.preview, true);
     assert.equal(preview.new_count, 1);
     assert.equal(preview.already_imported, 0);
+    assert.match(preview.import_id, /^[0-9a-f-]{36}$/);
     assert.equal(preview.error_rows.length, 1);
     assert.deepEqual(preview.unmatched_clients, ["Unknown Org"]);
 
@@ -363,6 +364,7 @@ test("api: csv preview with column_map/client_map, client actions, settings, cha
       body: JSON.stringify({
         csv: customCsv,
         preview: false,
+        import_id: preview.import_id,
         column_map: { project_id: "Proj", user_id: "Person", hours: "Hrs", billable: "Bill", hourly_cost_usd: "Rate", logged_at: "Date", client_id: "ClientName" },
         client_map: { "Pilot Co Alias": "pilot_c1" },
       }),

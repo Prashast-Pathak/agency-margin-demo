@@ -93,6 +93,25 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 );
 CREATE INDEX IF NOT EXISTS ix_sync_source ON sync_runs(source_system, id DESC);
 
+-- Metadata for the provider-agnostic upload/preview/commit workflow. Raw files are not retained.
+CREATE TABLE IF NOT EXISTS import_batches (
+  id             TEXT PRIMARY KEY,
+  source_type    TEXT NOT NULL DEFAULT 'csv',
+  source_name    TEXT,
+  fingerprint    TEXT NOT NULL,
+  status         TEXT NOT NULL CHECK (status IN ('previewed','committed','rejected')),
+  imported       INTEGER NOT NULL DEFAULT 0,
+  skipped        INTEGER NOT NULL DEFAULT 0,
+  new_count      INTEGER NOT NULL DEFAULT 0,
+  already_imported INTEGER NOT NULL DEFAULT 0,
+  error_rows_json TEXT NOT NULL DEFAULT '[]',
+  unmatched_json  TEXT NOT NULL DEFAULT '[]',
+  actor          TEXT NOT NULL,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  committed_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_import_batches_created ON import_batches(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS oauth_tokens (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   provider       TEXT NOT NULL UNIQUE,

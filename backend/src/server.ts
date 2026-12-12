@@ -307,6 +307,10 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
   return opts.preview ? runImport() : tx(d, runImport);
 }
 
+function importFingerprint(csv: string): string {
+  return createHash("sha256").update(csv.replace(/\r\n?/g, "\n"), "utf8").digest("hex");
+}
+
 const FRONTEND = resolve(ROOT, "..", "index.html");
 
 export async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -376,6 +380,17 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (m === "GET" && path === "/api/data-quality") return send(res, 200, getDataQuality(period(u)));
 
+  if (m === "GET" && path === "/api/imports") {
+    const rawLimit = Number(u.searchParams.get("limit") ?? 50);
+    const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(rawLimit, 200)) : 50;
+    return send(res, 200, { imports: db().prepare(`SELECT id, source_type, source_name, fingerprint, status, imported,
+      skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, created_at, committed_at
+      FROM import_batches ORDER BY created_at DESC LIMIT ?`).all(limit).map((r: any) => ({
+        ...r, error_rows: JSON.parse(r.error_rows_json), unmatched_clients: JSON.parse(r.unmatched_json),
+        error_rows_json: undefined, unmatched_json: undefined,
+      })) });
+  }
+
   if (m === "GET" && path === "/api/integrations") {
     const dashboard = getDashboard(period(u));
     return send(res, 200, { integrations: dashboard.sync_health.integrations, status: dashboard.sync_health.status });
@@ -419,14 +434,24 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const b = await readJson(req);
     if (!b || typeof b !== "object" || typeof b.csv !== "string") throw new HttpErr(400, "csv string required");
     const preview = b.preview === true;
+    const fingerprint = importFingerprint(b.csv);
+    const actor = typeof b.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
     const result = importCsvTimeEntries(b.csv, {
       preview,
       column_map: b.column_map,
       client_map: b.client_map,
     });
     if (preview) {
+      const importId = randomUUID();
+      db().prepare(`INSERT INTO import_batches
+        (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor)
+        VALUES (?, 'csv', ?, ?, 'previewed', 0, ?, ?, ?, ?, ?, ?)`).run(
+        importId, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
+        result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), actor);
       return send(res, 200, {
         preview: true,
+        import_id: importId,
+        fingerprint,
         new_count: result.new_count,
         already_imported: result.already_imported,
         error_rows: result.error_rows,
@@ -434,12 +459,28 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
         headers: result.headers,
       });
     }
+    if (typeof b.import_id === "string" && b.import_id.trim()) {
+      const batch = db().prepare("SELECT fingerprint, status FROM import_batches WHERE id = ?").get(b.import_id.trim()) as { fingerprint: string; status: string } | undefined;
+      if (!batch) throw new HttpErr(400, "Unknown import_id; run a fresh preview");
+      if (batch.fingerprint !== fingerprint) throw new HttpErr(409, "CSV changed after preview; run a fresh preview");
+      if (batch.status === "committed") throw new HttpErr(409, "Import batch already committed");
+    }
     reattributeUntagged();
     const { portfolio } = runAggregation(u.searchParams.has("period") ? period(u) : undefined);
-    db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('csv_import', 'csv', 'import_csv', ?, ?)")
-      .run(typeof b.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder",
+    const importId = typeof b.import_id === "string" && b.import_id.trim() ? b.import_id.trim() : randomUUID();
+    db().prepare(`INSERT OR IGNORE INTO import_batches
+      (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, committed_at)
+      VALUES (?, 'csv', ?, ?, 'committed', ?, ?, ?, ?, ?, ?, ?, datetime('now'))`).run(
+        importId, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
+        result.imported, result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), actor);
+    db().prepare("UPDATE import_batches SET status = 'committed', imported = ?, skipped = ?, new_count = ?, already_imported = ?, error_rows_json = ?, unmatched_json = ?, committed_at = datetime('now') WHERE id = ?")
+      .run(result.imported, result.skipped, result.new_count, result.already_imported, JSON.stringify(result.error_rows), JSON.stringify(result.unmatched_clients), importId);
+    db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('csv_import', ?, 'import_csv', ?, ?)")
+      .run(importId, actor,
         JSON.stringify({ imported: result.imported, skipped: result.skipped }));
     return send(res, 200, {
+      import_id: importId,
+      fingerprint,
       imported: result.imported,
       skipped: result.skipped,
       new_count: result.new_count,
