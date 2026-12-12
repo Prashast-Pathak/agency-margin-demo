@@ -81,3 +81,23 @@ export function startFolderWatcher(folders: string[]) {
 export function configuredFolders(): string[] {
   return String(process.env.INBOX_DIRS ?? "").split(",").map((v) => v.trim()).filter(Boolean);
 }
+
+export function listWatchFolders() {
+  return db().prepare("SELECT path, enabled, last_scan_at, created_at FROM watch_folders ORDER BY path").all();
+}
+
+export function addWatchFolder(path: string) {
+  const normalized = path.trim();
+  if (!normalized || !(normalized.startsWith("/") || /^[A-Za-z]:[\\/]/.test(normalized))) throw new Error("Folder path must be absolute");
+  if (!existsSync(normalized) || !statSync(normalized).isDirectory()) throw new Error("Folder does not exist");
+  db().prepare(`INSERT INTO watch_folders (path, enabled, last_scan_at) VALUES (?, 1, datetime('now'))
+    ON CONFLICT(path) DO UPDATE SET enabled = 1`).run(normalized);
+  const queued = scanFolder(normalized);
+  return { path: normalized, queued };
+}
+
+export function removeWatchFolder(path: string) {
+  const result = db().prepare("DELETE FROM watch_folders WHERE path = ?").run(path.trim());
+  if (!result.changes) throw new Error("Watched folder not found");
+  return { removed: path.trim() };
+}

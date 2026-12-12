@@ -192,6 +192,18 @@ export function updateDataSource(id: string, payload: { cadence_label: string | 
   return apiFetch(`/api/data-sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 
+export function fetchWatchFolders(): Promise<{ folders: Array<{ path: string; enabled: number; last_scan_at?: string | null }> }> {
+  return apiFetch(`/api/watch-folders`);
+}
+
+export function addWatchFolder(path: string): Promise<{ path: string; queued: number }> {
+  return apiFetch(`/api/watch-folders`, { method: 'POST', body: JSON.stringify({ path }) });
+}
+
+export function removeWatchFolder(path: string): Promise<{ removed: string }> {
+  return apiFetch(`/api/watch-folders`, { method: 'DELETE', body: JSON.stringify({ path }) });
+}
+
 export function createAction(payload: { subject_type: string; subject_id: string; kind: import('./types').ActionKind; note?: string; include_in_close?: boolean }): Promise<{ action: import('./types').ActionItem }> {
   return apiFetch(`/api/actions`, { method: 'POST', body: JSON.stringify(payload) });
 }

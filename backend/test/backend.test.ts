@@ -20,6 +20,10 @@ const { createAction, listActions, updateAction } = await import("../src/actions
 const { importCsvFeed } = await import("../src/csvFeeds.ts");
 const { xlsxToCsv } = await import("../src/xlsx.ts");
 const { deflateRawSync } = await import("node:zlib");
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+const { addWatchFolder, enqueueFile, runIntakeJobs } = await import("../src/watcher.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -208,6 +212,28 @@ test("xlsx intake: reads values without executing macros", () => {
   const xlsx = Buffer.concat([local("xl/sharedStrings.xml", "<sst><si><t>Client</t></si><si><t>Hours</t></si><si><t>Apex</t></si></sst>"), local("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4</v></c></row></sheetData></worksheet>')]);
   assert.equal(xlsxToCsv(xlsx), "Client,Hours\nApex,4");
   assert.throws(() => xlsxToCsv(Buffer.concat([local("vbaProject.bin", "macro"), local("xl/worksheets/sheet1.xml", "<worksheet/>\n")])), /Macros are not allowed/);
+});
+
+test("watcher: validates a local folder and processes each stable file once", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  const folder = join(tmpdir(), `marginbrief-watch-${Date.now()}`);
+  mkdirSync(folder, { recursive: true });
+  try {
+    assert.throws(() => addWatchFolder("relative/path"), /absolute/);
+    assert.equal(addWatchFolder(folder).path, folder);
+    const file = join(folder, "weekly.csv");
+    writeFileSync(file, "project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,u1,2,true,50,2026-12-01\n");
+    assert.ok(enqueueFile(file));
+    assert.deepEqual(runIntakeJobs(), { succeeded: 1, failed: 0 });
+    assert.equal((blank.prepare("SELECT status FROM intake_jobs").get() as any).status, "succeeded");
+    assert.equal((blank.prepare("SELECT status FROM raw_files").get() as any).status, "staged");
+    assert.deepEqual(runIntakeJobs(), { succeeded: 0, failed: 0 });
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
 });
 
 test("auth: scrypt account creates a session context with a role and rejects bad passwords", () => {

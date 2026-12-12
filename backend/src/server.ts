@@ -15,7 +15,7 @@ import { validateApproval, approveAndSend, sweepStuckEmails } from "./email.ts";
 import { reattributeUntagged, resolveClient, upsertTimeEntries, upsertTasks, upsertInvoicesCosts, tombstoneInvoices } from "./ingest.ts";
 import { getConnector } from "./connectors/index.ts";
 import { startScheduler } from "./jobs/scheduler.ts";
-import { configuredFolders, startFolderWatcher } from "./watcher.ts";
+import { addWatchFolder, configuredFolders, listWatchFolders, removeWatchFolder, startFolderWatcher } from "./watcher.ts";
 import { createDeliverable, listDeliverables, linkTask, updateDeliverable } from "./deliverables.ts";
 import { contextFromRequest, createUser, login, logout, roleAllowed, sessionToken, userCount, type AuthContext, type Role } from "./auth.ts";
 import { backupNow, listBackups } from "./backup.ts";
@@ -490,6 +490,17 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     return send(res, 200, { actions, recovered_cents });
   }
   if (m === "GET" && path === "/api/data-sources") return send(res, 200, { sources: listDataSources() });
+  if (m === "GET" && path === "/api/watch-folders") { requireRole("owner", "delivery_lead", "viewer"); return send(res, 200, { folders: listWatchFolders() }); }
+  if (m === "POST" && path === "/api/watch-folders") {
+    requireRole("owner", "delivery_lead");
+    try { return send(res, 201, addWatchFolder(String((await readJson(req)).path ?? ""))); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
+  if (m === "DELETE" && path === "/api/watch-folders") {
+    requireRole("owner", "delivery_lead");
+    try { return send(res, 200, removeWatchFolder(String((await readJson(req)).path ?? ""))); }
+    catch (e) { throw new HttpErr(400, (e as Error).message); }
+  }
   if (m === "PATCH" && (match = path.match(/^\/api\/data-sources\/([^/]+)$/))) {
     requireRole("owner", "delivery_lead");
     try { return send(res, 200, { source: updateDataSource(decodeURIComponent(match[1]), await readJson(req)) }); }
@@ -871,7 +882,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   runAggregation();
   const server = createApp().listen(config.port, config.bindHost, () => log.info("listening", { host: config.bindHost, port: config.port }));
   const stopScheduler = process.env.DISABLE_SCHEDULER !== "1" ? startScheduler() : () => {};
-  const stopWatcher = startFolderWatcher(configuredFolders());
+  const persistedFolders = (listWatchFolders() as Array<{ path: string; enabled: number }>).filter((folder) => folder.enabled).map((folder) => folder.path);
+  const stopWatcher = startFolderWatcher([...new Set([...configuredFolders(), ...persistedFolders])]);
   // Graceful shutdown: stop taking work, let in-flight requests finish, close the DB cleanly.
   const shutdown = (sig: string) => {
     log.info("shutting down", { sig });
