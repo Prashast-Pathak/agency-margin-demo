@@ -167,6 +167,13 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
   const clientByName = d.prepare("SELECT id FROM clients WHERE LOWER(name) = LOWER(?)");
   const rateStmt = d.prepare("SELECT hourly_cost_usd FROM user_cost_rates WHERE source_system = 'csv' AND user_id = ?");
   const existingEntry = d.prepare("SELECT 1 FROM time_entries WHERE source_system = 'csv' AND external_id = ? AND deleted = 0");
+  const existingEntryForHistory = opts.raw_file_id
+    ? d.prepare("SELECT * FROM time_entries WHERE source_system = 'csv' AND external_id = ?")
+    : null;
+  const historyStmt = opts.raw_file_id
+    ? d.prepare(`INSERT OR IGNORE INTO canonical_history (entity_type, entity_id, raw_file_id, previous_json)
+                 VALUES ('time_entry', ?, ?, ?)`)
+    : null;
   const mapStmt = d.prepare("INSERT OR REPLACE INTO client_mappings (source_system, external_ref, client_id) VALUES ('csv', ?, ?)");
   const upsertStmt = d.prepare(`
     INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd,
@@ -292,6 +299,8 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
           mapStmt.run(projectId, clientId);
         }
         const stagingRowId = stagingRowStmt ? (stagingRowStmt.get(opts.raw_file_id, rowNum) as { id: number } | undefined)?.id ?? null : null;
+        const previous = existingEntryForHistory?.get(externalId) as Record<string, unknown> | undefined;
+        if (previous) historyStmt!.run(String(previous.id), opts.raw_file_id, JSON.stringify(previous));
         upsertStmt.run(clientId, projectId, userId, round2(hours), billable ? 1 : 0, round2(hourlyCost),
           externalId, loggedAt, clientId ? 1 : 0, opts.raw_file_id ?? null, stagingRowId);
         imported++;

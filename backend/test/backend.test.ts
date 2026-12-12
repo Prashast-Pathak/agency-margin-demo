@@ -15,6 +15,7 @@ const { recordRawCsv, stageRawCsv, listReviewItems, approveRawFile, undoRawFile 
 const { createDeliverable, updateDeliverable, listDeliverables } = await import("../src/deliverables.ts");
 const { createUser, login, contextFromRequest } = await import("../src/auth.ts");
 const { backupNow, listBackups } = await import("../src/backup.ts");
+const { restoreBackup } = await import("../src/restore.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -96,6 +97,25 @@ test("staging: duplicate evidence is ignored, approval closes review, undo super
   }
 });
 
+test("staging: undo restores a canonical row replaced by a later approved file", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    const first = recordRawCsv("project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,alex,2,true,50,2026-12-01\n", "first.csv", "tester");
+    const second = recordRawCsv("project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,alex,7,true,75,2026-12-01\n", "second.csv", "tester");
+    blank.prepare("INSERT INTO time_entries (source_system, external_id, hours, billable, hourly_cost_usd, logged_at, raw_file_id, deleted, superseded) VALUES ('csv','csv:stable',2,1,50,'2026-12-01',?,0,0)").run(first.id);
+    blank.prepare("INSERT INTO canonical_history (entity_type, entity_id, raw_file_id, previous_json) VALUES ('time_entry','1',?,?)").run(second.id, JSON.stringify(blank.prepare("SELECT * FROM time_entries WHERE id = 1").get()));
+    blank.prepare("UPDATE time_entries SET hours = 7, hourly_cost_usd = 75, raw_file_id = ?, superseded = 0 WHERE id = 1").run(second.id);
+    undoRawFile(second.id, "tester");
+    const row = blank.prepare("SELECT hours, hourly_cost_usd, raw_file_id, deleted, superseded FROM time_entries WHERE id = 1").get() as any;
+    assert.deepEqual({ ...row }, { hours: 2, hourly_cost_usd: 50, raw_file_id: first.id, deleted: 0, superseded: 0 });
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
 test("deliverables: validates scope and exposes risk from linked client effort", () => {
   const existing = db();
   const blank = openDb(":memory:");
@@ -142,6 +162,9 @@ test("backup: VACUUM snapshot is sealed and listed without raw business rows in 
   assert.match(result.database, /\.sqlite\.sealed$/);
   assert.ok(listBackups().some((item) => item.name === result.database));
   assert.equal(typeof result.raw_files, "number");
+  const target = `/private/tmp/marginbrief-restore-${Date.now()}.db`;
+  const restored = restoreBackup(result.database, true, target, `/private/tmp/marginbrief-restore-raw-${Date.now()}`);
+  assert.equal(restored.integrity, "ok");
 });
 
 test("api auth: viewer sessions can read but cannot mutate settings and must send CSRF", async () => {

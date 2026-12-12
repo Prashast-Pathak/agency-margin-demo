@@ -384,6 +384,16 @@ const MIGRATIONS: [number, string][] = [
        );
        CREATE INDEX IF NOT EXISTS ix_sessions_expiry ON sessions(expires_at);`],
   [13, `ALTER TABLE time_entries ADD COLUMN task_id INTEGER REFERENCES tasks(id);`],
+  [14, `CREATE TABLE IF NOT EXISTS canonical_history (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         entity_type TEXT NOT NULL,
+         entity_id TEXT NOT NULL,
+         raw_file_id TEXT NOT NULL REFERENCES raw_files(id),
+         previous_json TEXT NOT NULL,
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         UNIQUE(entity_type, entity_id, raw_file_id)
+       );
+       CREATE INDEX IF NOT EXISTS ix_canonical_history_raw ON canonical_history(raw_file_id);`],
 ];
 
 function migrate(d: DatabaseSync) {

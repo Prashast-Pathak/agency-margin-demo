@@ -82,6 +82,17 @@ export function undoRawFile(rawFileId: string, actor: string) {
   tx(d, () => {
     d.prepare("UPDATE staging_rows SET status = 'superseded' WHERE raw_file_id = ? AND status != 'superseded'").run(rawFileId);
     d.prepare("UPDATE time_entries SET superseded = 1, deleted = 1, updated_at = datetime('now') WHERE raw_file_id = ? AND superseded = 0").run(rawFileId);
+    const history = d.prepare("SELECT previous_json FROM canonical_history WHERE entity_type = 'time_entry' AND raw_file_id = ? ORDER BY id").all(rawFileId) as { previous_json: string }[];
+    const restore = d.prepare(`UPDATE time_entries SET client_id = ?, project_id = ?, user_id = ?, task_id = ?, hours = ?, billable = ?,
+      hourly_cost_usd = ?, source_system = ?, external_id = ?, logged_at = ?, is_tagged = ?, deleted = ?, missing_since = ?,
+      updated_at = datetime('now'), raw_file_id = ?, staging_row_id = ?, superseded = ? WHERE id = ?`);
+    for (const item of history) {
+      const previous = JSON.parse(item.previous_json) as Record<string, unknown>;
+      restore.run(previous.client_id ?? null, previous.project_id ?? null, previous.user_id ?? null, previous.task_id ?? null,
+        previous.hours, previous.billable, previous.hourly_cost_usd, previous.source_system, previous.external_id, previous.logged_at,
+        previous.is_tagged, previous.deleted, previous.missing_since ?? null, previous.raw_file_id ?? null, previous.staging_row_id ?? null,
+        previous.superseded ?? 0, previous.id);
+    }
     d.prepare("UPDATE invoices_costs SET superseded = 1, revenue_usd = 0, contractor_cost_usd = 0, updated_at = datetime('now') WHERE raw_file_id = ? AND superseded = 0").run(rawFileId);
     d.prepare("UPDATE tasks SET superseded = 1, updated_at = datetime('now') WHERE raw_file_id = ? AND superseded = 0").run(rawFileId);
     d.prepare("UPDATE raw_files SET status = 'superseded' WHERE id = ?").run(rawFileId);

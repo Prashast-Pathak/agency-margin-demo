@@ -29,11 +29,17 @@ export function scanFolder(path: string): number {
 
 export function runIntakeJobs(limit = 5): { succeeded: number; failed: number } {
   const d = db();
-  const jobs = d.prepare("SELECT id, path FROM intake_jobs WHERE status IN ('queued','failed') AND attempts < 5 ORDER BY id LIMIT ?").all(Math.max(1, Math.min(limit, 20))) as { id: number; path: string }[];
+  const jobs = d.prepare("SELECT id, path, fingerprint FROM intake_jobs WHERE status IN ('queued','failed') AND attempts < 5 ORDER BY id LIMIT ?").all(Math.max(1, Math.min(limit, 20))) as { id: number; path: string; fingerprint: string | null }[];
   let succeeded = 0, failed = 0;
   for (const job of jobs) {
     d.prepare("UPDATE intake_jobs SET status = 'running', attempts = attempts + 1, started_at = datetime('now'), error_message = NULL WHERE id = ?").run(job.id);
     try {
+      const stat = statSync(job.path);
+      const currentFingerprint = createHash("sha256").update(`${job.path}\0${stat.size}\0${stat.mtimeMs}`).digest("hex");
+      if (job.fingerprint && currentFingerprint !== job.fingerprint) {
+        d.prepare("UPDATE intake_jobs SET status = 'queued', attempts = attempts - 1, error_message = 'File changed while being written', finished_at = NULL WHERE id = ?").run(job.id);
+        continue;
+      }
       const csv = readFileSync(job.path, "utf8");
       const raw = recordRawCsv(csv, job.path.split("/").pop() ?? null, "folder-watcher");
       if (!raw.duplicate) stageRawCsv(raw.id, csv, "Folder intake requires review before approval");
