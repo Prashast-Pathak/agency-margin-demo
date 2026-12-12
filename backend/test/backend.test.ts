@@ -10,6 +10,7 @@ const { upsertTimeEntries, reattributeUntagged, validTimeEntry } = await import(
 const { numbersAreGrounded, fillPlaceholders, templateBrief, buildBriefInput } = await import("../src/brief.ts");
 const { createApp } = await import("../src/server.ts");
 const { getDashboard } = await import("../src/dashboard.ts");
+const { getOnboarding, updateOnboarding } = await import("../src/onboarding.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
 
@@ -42,6 +43,25 @@ test("workspace: demo mode is explicit, never the fresh-db default", () => {
     assert.equal(getWorkspaceMode(), "live");
     setWorkspaceMode("demo");
     assert.equal(getWorkspaceMode(), "demo");
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("onboarding: persists explicit setup decisions without inventing client data", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    const first = getOnboarding();
+    assert.equal(first.completed, 0);
+    assert.equal(first.steps.length, 8);
+    const next = updateOnboarding({ agency_name: "Example Studio", owner_name: "Owner", currency: "USD", timezone: "UTC" });
+    assert.equal(next.steps.find((s) => s.id === "profile")?.done, true);
+    assert.equal(next.steps.find((s) => s.id === "locale")?.done, true);
+    assert.equal(next.steps.find((s) => s.id === "clients")?.done, false);
+    assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM clients").get() as any).n, 0);
   } finally {
     setDb(existing);
     blank.close();

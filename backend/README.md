@@ -49,6 +49,7 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | Method | Path | |
 |---|---|---|
 | GET | `/api/dashboard?period=YYYY-MM` | sync health, completeness, 4 KPIs, client table, latest brief |
+| GET/POST | `/api/onboarding` | read or persist the eight-step workspace setup state |
 | GET | `/api/data-quality?period=YYYY-MM` | counts of unattributed rows, missing cost rates, and source-level issues |
 | GET | `/api/imports?limit=50` | import history and data-cleaning outcomes; raw files are never retained |
 | GET | `/api/integrations` | provider connection and latest sync health |

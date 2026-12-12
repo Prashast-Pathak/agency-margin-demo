@@ -2,6 +2,7 @@ import { db, currentPeriod } from "./db.ts";
 import { CONNECTORS } from "./connectors/index.ts";
 import { latestBrief } from "./brief.ts";
 import { getWorkspaceMode, periodPace, periodBounds } from "./engine.ts";
+import { getOnboarding } from "./onboarding.ts";
 
 const prevPeriod = (p: string) => {
   const [y, m] = p.split("-").map(Number);
@@ -140,10 +141,11 @@ export function getDashboard(period = currentPeriod()) {
     },
   };
 
+  const onboarding = getOnboarding();
   return {
     workspace_mode,
     has_approved_data: hasApprovedData,
-    setup_progress: { completed: workspace_mode === "demo" ? 8 : hasApprovedData ? 1 : 0, total: 8 },
+    setup_progress: { completed: workspace_mode === "demo" ? 8 : onboarding.completed, total: onboarding.total },
     period_month: period,
     day_of_month: p?.day_of_month ?? pace.daysElapsed,
     days_in_month: p?.days_in_month ?? pace.daysInMonth,

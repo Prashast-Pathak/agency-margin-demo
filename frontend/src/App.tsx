@@ -44,7 +44,7 @@ import {
 
 type NavTab = 'overview' | 'team' | 'brief' | 'changelog' | 'report' | 'settings';
 
-function EmptyWorkspace({ onStart }: { onStart: () => void }) {
+function EmptyWorkspace({ onStart, progress = 0 }: { onStart: () => void; progress?: number }) {
   return (
     <section className="empty-workspace" aria-labelledby="empty-workspace-title">
       <div className="empty-workspace-icon"><Upload size={22} /></div>
@@ -52,7 +52,7 @@ function EmptyWorkspace({ onStart }: { onStart: () => void }) {
       <h1 id="empty-workspace-title">Your workspace is ready.</h1>
       <p>Add your operating data to begin. Nothing is calculated until approved data is available.</p>
       <button type="button" className="pill-btn primary empty-workspace-cta" onClick={onStart}>Start setup <ArrowRight size={15} /></button>
-      <div className="empty-setup-progress"><span>Setup progress</span><strong>0 / 8</strong></div>
+      <div className="empty-setup-progress"><span>Setup progress</span><strong>{progress} / 8</strong></div>
       <div className="empty-setup-grid">
         {['Agency profile', 'Currency & timezone', 'Clients', 'Team & rates', 'Deliverables', 'Data sources', 'KPI targets', 'First import'].map((step, i) => (
           <div className="empty-setup-step" key={step}><span>{i + 1}</span>{step}</div>
@@ -540,7 +540,7 @@ export function App() {
         ) : activeNav === 'settings' ? (
           <SettingsPage onRefresh={loadDashboard} onToast={showToast} />
         ) : isLiveEmpty ? (
-          <EmptyWorkspace onStart={() => setSetupOpen(true)} />
+          <EmptyWorkspace onStart={() => setSetupOpen(true)} progress={setupDone} />
         ) : <>
         <section className="kpi-row-4" aria-label="Portfolio overview">
           {/* Card 1: Monthly Revenue */}
@@ -788,6 +788,7 @@ export function App() {
         open={setupOpen}
         data={data}
         onClose={() => setSetupOpen(false)}
+        onSaved={loadDashboard}
         onAction={(target) => {
           if (target === 'csv') setCsvOpen(true);
           else if (target === 'settings') handleNavClick('settings');

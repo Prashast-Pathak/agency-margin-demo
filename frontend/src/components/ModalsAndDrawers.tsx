@@ -4,14 +4,15 @@ import {
   createMapping,
   fetchUnattributed,
   importCsv,
+  saveOnboarding,
 } from '../api';
 import type {
   ClientRecord,
   CsvImportResult,
   DashboardData,
+  OnboardingState,
   UnattributedEntry,
 } from '../types';
-import { computeSetupSteps } from '../utils';
 
 /* 1. Calculation Breakdown / Why Flagged Modal */
 export interface CalcModalState {
@@ -364,65 +365,98 @@ export function SetupChecklistModal({
   data,
   onClose,
   onAction,
+  onSaved,
 }: {
   open: boolean;
   data: DashboardData | null;
   onClose: () => void;
   onAction: (target: 'csv' | 'settings' | 'unattributed' | 'brief') => void;
+  onSaved?: () => void;
 }) {
   if (!open || !data) return null;
-  const steps = computeSetupSteps(data);
-  const doneCount = steps.filter((s) => s.done).length;
-  const pct = Math.round((doneCount / steps.length) * 100);
+  return <OnboardingWizard data={data} onClose={onClose} onAction={onAction} onSaved={onSaved} />;
+}
+
+function OnboardingWizard({
+  data,
+  onClose,
+  onAction,
+  onSaved,
+}: {
+  data: DashboardData;
+  onClose: () => void;
+  onAction: (target: 'csv' | 'settings' | 'unattributed' | 'brief') => void;
+  onSaved?: () => void;
+}) {
+  const [state, setState] = useState<OnboardingState | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [draft, setDraft] = useState<OnboardingState['values'] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/onboarding').then((r) => r.json()).then((next: OnboardingState) => {
+      if (!cancelled) { setState(next); setDraft(next.values); }
+    }).catch((err) => { if (!cancelled) setError((err as Error).message); });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!state || !draft) {
+    return (
+      <div className="overlay" onClick={onClose}>
+        <div className="modal-card onboarding-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Workspace setup">
+          <div className="modal-head"><strong>Set up your workspace</strong><button type="button" className="close-x" onClick={onClose} aria-label="Close modal"><X size={15} /></button></div>
+          <div className="modal-body">{error ? `Unable to load setup: ${error}` : 'Loading setup…'}</div>
+        </div>
+      </div>
+    );
+  }
+
+  const step = state.steps[activeIndex];
+  const save = async (values: Partial<OnboardingState['values']>) => {
+    setSaving(true); setError(null);
+    try {
+      const next = await saveOnboarding(values);
+      setState(next); setDraft(next.values); onSaved?.();
+      return next;
+    } catch (err) {
+      setError((err as Error).message); return null;
+    } finally { setSaving(false); }
+  };
+  const next = async () => {
+    const saved = await save(draft);
+    if (saved && activeIndex < saved.steps.length - 1) setActiveIndex(activeIndex + 1);
+  };
+  const finishOrNext = async () => {
+    if (activeIndex === state.steps.length - 1) { await save(draft); onClose(); }
+    else await next();
+  };
+
+  const renderEditor = () => {
+    switch (step.id) {
+      case 'profile': return <div className="onboarding-fields"><label>Agency name<input className="field-input" value={draft.agency_name} onChange={(e) => setDraft({ ...draft, agency_name: e.target.value })} placeholder="e.g. Northstar Studio" autoFocus /></label><label>Owner or operator<input className="field-input" value={draft.owner_name} onChange={(e) => setDraft({ ...draft, owner_name: e.target.value })} placeholder="e.g. Priya Shah" /></label></div>;
+      case 'locale': return <div className="onboarding-fields"><label>Currency<select className="field-input" value={draft.currency || 'USD'} onChange={(e) => setDraft({ ...draft, currency: e.target.value })}><option>USD</option><option>EUR</option><option>GBP</option><option>CAD</option><option>AUD</option><option>INR</option></select></label><label>Timezone<input className="field-input" value={draft.timezone} onChange={(e) => setDraft({ ...draft, timezone: e.target.value })} placeholder="e.g. America/New_York" /></label></div>;
+      case 'clients': return <div className="onboarding-action-card"><strong>{data.clients.length ? `${data.clients.length} client accounts found` : 'No client accounts yet'}</strong><span>Clients can be added through the first CSV preview or the connected source workflow. Nothing is committed without review.</span><button type="button" className="pill-btn primary" onClick={() => { onClose(); onAction('csv'); }}>Import client/time data <Upload size={14} /></button></div>;
+      case 'team': return <div className="onboarding-action-card"><strong>{draft.team_confirmed ? 'Team setup confirmed' : 'Confirm your cost basis'}</strong><span>Loaded hourly rates drive margin. Open Settings to enter rates, or confirm that rates will arrive with your source data.</span><div className="onboarding-inline-actions"><button type="button" className="pill-btn" onClick={() => { onClose(); onAction('settings'); }}>Open rates</button><button type="button" className="pill-btn primary" onClick={() => setDraft({ ...draft, team_confirmed: true })}>Mark reviewed</button></div></div>;
+      case 'deliverables': return <div className="onboarding-fields"><label>Where do deliverables live?<textarea className="field-input onboarding-textarea" value={draft.deliverables_note} onChange={(e) => setDraft({ ...draft, deliverables_note: e.target.value })} placeholder="e.g. ClickUp spaces, Linear projects, or a weekly client document" /></label><p className="onboarding-help">This records the current source of truth. The delivery connector can be configured later; we do not invent deliverable data.</p></div>;
+      case 'sources': return <div className="onboarding-fields"><label>What systems are the sources of truth?<textarea className="field-input onboarding-textarea" value={draft.sources_note} onChange={(e) => setDraft({ ...draft, sources_note: e.target.value })} placeholder="e.g. Harvest for time, QuickBooks for invoices, ClickUp for work" /></label><div className="onboarding-action-card compact"><span>Connected providers and approved imports will also complete this step automatically.</span><button type="button" className="pill-btn" onClick={() => { onClose(); onAction('settings'); }}>Review connections</button></div></div>;
+      case 'targets': return <div className="onboarding-action-card"><strong>{draft.targets_confirmed ? 'KPI targets confirmed' : 'Confirm the operating guardrails'}</strong><span>MarginBrief currently uses the configured target margin, burn threshold, and overage rate. You can edit them in Settings at any time.</span><div className="onboarding-inline-actions"><button type="button" className="pill-btn" onClick={() => { onClose(); onAction('settings'); }}>Open KPI settings</button><button type="button" className="pill-btn primary" onClick={() => setDraft({ ...draft, targets_confirmed: true })}>Confirm targets</button></div></div>;
+      case 'first_import': return <div className="onboarding-action-card"><strong>{step.done ? 'First dataset approved' : 'Bring in the first dataset'}</strong><span>Use preview first. Review invalid rows and unmatched clients, then commit the exact fingerprinted file.</span><button type="button" className="pill-btn primary" onClick={() => { onClose(); onAction('csv'); }}><FileSpreadsheet size={14} /> Open import review</button></div>;
+    }
+  };
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Setup Checklist">
+      <div className="modal-card onboarding-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Workspace setup">
         <div className="modal-head">
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Pilot Setup Checklist
-              </span>
-              <span className={`sem-pill ${doneCount >= steps.length ? 'green' : 'amber'} num`}>
-                {doneCount}/{steps.length} · {pct}%
-              </span>
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Complete these 4 steps for 100% margin &amp; pace accuracy
-            </div>
-            <div className="checklist-progress" aria-hidden="true">
-              <div className="checklist-progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
+          <div style={{ flex: 1 }}><div className="onboarding-title-row"><strong>Set up your workspace</strong><span className="sem-pill amber num">{state.completed}/{state.total}</span></div><div className="onboarding-subtitle">A guided setup for trustworthy margin and delivery reporting.</div><div className="checklist-progress" aria-hidden="true"><div className="checklist-progress-fill" style={{ width: `${Math.round((state.completed / state.total) * 100)}%` }} /></div></div>
           <button type="button" className="close-x" onClick={onClose} aria-label="Close modal">
             <X size={15} />
           </button>
         </div>
         <div className="modal-body">
-          {steps.map((s) => (
-            <div key={s.id} className={`checklist-row ${s.done ? 'done' : ''}`}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span className={`checklist-icon ${s.done ? 'done' : ''}`} aria-hidden="true">
-                  {s.done ? <CheckCircle2 size={17} /> : <Circle size={17} />}
-                </span>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>{s.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{s.detail}</div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`pill-btn sm ${s.done ? '' : 'primary'}`}
-                onClick={() => {
-                  onClose();
-                  onAction(s.actionTarget);
-                }}
-              >
-                {s.actionLabel}
-              </button>
-            </div>
-          ))}
+          <div className="onboarding-layout"><div className="onboarding-step-list">{state.steps.map((s, i) => <button type="button" key={s.id} className={`onboarding-step ${i === activeIndex ? 'active' : ''}`} onClick={() => setActiveIndex(i)}><span className={`checklist-icon ${s.done ? 'done' : ''}`}>{s.done ? <CheckCircle2 size={17} /> : <Circle size={17} />}</span><span><strong>{i + 1}. {s.title}</strong>{s.optional && <em>Optional</em>}</span></button>)}</div><div className="onboarding-editor"><p className="eyebrow">Step {activeIndex + 1} of {state.total}</p><h2>{step.title}</h2><p className="onboarding-description">{step.description}</p>{renderEditor()}{error && <p className="form-error">{error}</p>}<div className="onboarding-footer"><button type="button" className="pill-btn" onClick={onClose}>Save and exit</button><button type="button" className="pill-btn primary" disabled={saving} onClick={finishOrNext}>{saving ? 'Saving…' : activeIndex === state.steps.length - 1 ? 'Finish setup' : 'Save & continue'} </button></div></div></div>
         </div>
       </div>
     </div>

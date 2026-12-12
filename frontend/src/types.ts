@@ -242,6 +242,32 @@ export interface SettingsData {
   missing_users: string[];
 }
 
+export type OnboardingStepId = 'profile' | 'locale' | 'clients' | 'team' | 'deliverables' | 'sources' | 'targets' | 'first_import';
+
+export interface OnboardingStep {
+  id: OnboardingStepId;
+  title: string;
+  description: string;
+  done: boolean;
+  optional?: boolean;
+}
+
+export interface OnboardingState {
+  values: {
+    agency_name: string;
+    owner_name: string;
+    currency: string;
+    timezone: string;
+    deliverables_note: string;
+    sources_note: string;
+    team_confirmed: boolean;
+    targets_confirmed: boolean;
+  };
+  steps: OnboardingStep[];
+  completed: number;
+  total: number;
+}
+
 export interface ChangelogEntry {
   id: number;
   entity_type: string;

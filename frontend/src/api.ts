@@ -6,6 +6,7 @@ import type {
   DashboardData,
   SettingsData,
   UnattributedEntry,
+  OnboardingState,
 } from './types';
 
 function getToken(): string {
@@ -119,6 +120,14 @@ export function patchClient(
 
 export function fetchSettings(): Promise<SettingsData> {
   return apiFetch(`/api/settings`);
+}
+
+export function fetchOnboarding(): Promise<OnboardingState> {
+  return apiFetch(`/api/onboarding`);
+}
+
+export function saveOnboarding(payload: Partial<OnboardingState['values']> & { actor?: string }): Promise<OnboardingState> {
+  return apiFetch(`/api/onboarding`, { method: 'POST', body: JSON.stringify(payload) });
 }
 
 export function saveSettings(payload: {
