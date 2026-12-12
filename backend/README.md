@@ -10,7 +10,7 @@ npm test
 ```
 Open `http://localhost:8787/?token=<API_TOKEN>` once; the page stores the token and hydrates from the API.
 
-For a client installation, use the platform script in `scripts/` and open the local setup page. The first account is created with `POST /api/auth/setup`; subsequent browser access uses the local login form and a strict session cookie. API_TOKEN remains available for owner-level automation scripts. The service binds to `127.0.0.1` by default; set `BIND_HOST` only when LAN access is deliberately configured.
+For a client installation, use the platform script in `scripts/` and open the local setup page. The first account is created with `POST /api/auth/setup`; subsequent browser access uses the local login form and a strict session cookie. API_TOKEN remains available for owner-level automation scripts. The service binds to `127.0.0.1` by default; set `BIND_HOST` only when LAN access is deliberately configured. macOS stores the generated secrets in Keychain; Linux uses a mode-700 environment file under the application directory; Windows uses the supplied service/startup-task installer and should be paired with the client’s standard Windows secret-management policy.
 
 ## Workspace truthfulness
 
