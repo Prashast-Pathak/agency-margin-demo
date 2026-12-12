@@ -10,6 +10,10 @@ npm test
 ```
 Open `http://localhost:8787/?token=<API_TOKEN>` once; the page stores the token and hydrates from the API.
 
+## Workspace truthfulness
+
+Every database starts in `live` mode. A live workspace reports unavailable KPIs as unavailable until approved canonical data exists; it never substitutes zeroes or seeded demo values. `npm run seed` is intentionally explicit and switches the database to `demo` mode so the UI can label the numbers as demo data. The dashboard response includes `workspace_mode`, `has_approved_data`, `setup_progress`, and per-KPI `state`, `missing_sources`, and `last_trusted_at` fields.
+
 ## Production baseline
 
 Set `NODE_ENV=production`, a 32+ character `API_TOKEN`, a 32+ character `TOKEN_ENC_KEY`, and an HTTPS `PUBLIC_BASE_URL`. Production startup refuses to run with invalid security configuration. `/api/health` is a liveness check; `/api/ready` verifies database readiness. Every response includes an `x-request-id` for support and incident tracing.

@@ -44,6 +44,24 @@ import {
 
 type NavTab = 'overview' | 'team' | 'brief' | 'changelog' | 'report' | 'settings';
 
+function EmptyWorkspace({ onStart }: { onStart: () => void }) {
+  return (
+    <section className="empty-workspace" aria-labelledby="empty-workspace-title">
+      <div className="empty-workspace-icon"><Upload size={22} /></div>
+      <p className="eyebrow">Live workspace</p>
+      <h1 id="empty-workspace-title">Your workspace is ready.</h1>
+      <p>Add your operating data to begin. Nothing is calculated until approved data is available.</p>
+      <button type="button" className="pill-btn primary empty-workspace-cta" onClick={onStart}>Start setup <ArrowRight size={15} /></button>
+      <div className="empty-setup-progress"><span>Setup progress</span><strong>0 / 8</strong></div>
+      <div className="empty-setup-grid">
+        {['Agency profile', 'Currency & timezone', 'Clients', 'Team & rates', 'Deliverables', 'Data sources', 'KPI targets', 'First import'].map((step, i) => (
+          <div className="empty-setup-step" key={step}><span>{i + 1}</span>{step}</div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function parseHashNav(): NavTab {
   const h = location.hash.replace(/^#/, '');
   if (h === 'team' || h === 'brief' || h === 'changelog' || h === 'report' || h === 'settings') {
@@ -157,7 +175,8 @@ export function App() {
 
   const teamMetrics = useMemo(() => computeTeamMetrics(data), [data]);
   const setupSteps = useMemo(() => computeSetupSteps(data), [data]);
-  const setupDone = setupSteps.filter((s) => s.done).length;
+  const setupDone = data?.setup_progress?.completed ?? setupSteps.filter((s) => s.done).length;
+  const isLiveEmpty = data?.workspace_mode === 'live' && !data.has_approved_data;
 
   const periodSubTag = useMemo(() => {
     if (!data?.period_month) return 'Dec 1–10';
@@ -392,14 +411,14 @@ export function App() {
           >
             {hideMoney ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
-          {setupDone < 4 && (
+          {setupDone < (data?.setup_progress?.total ?? 8) && (
             <button
               type="button"
               className="rail-setup-badge num"
               onClick={() => setSetupOpen(true)}
-              title={`Pilot Setup Checklist (${setupDone}/4)`}
+              title={`Setup checklist (${setupDone}/${data?.setup_progress?.total ?? 8})`}
             >
-              {setupDone}/4
+              {setupDone}/{data?.setup_progress?.total ?? 8}
             </button>
           )}
         </div>
@@ -433,6 +452,7 @@ export function App() {
 
           <div className="top-nav-right">
             <span className="meta-chip num">{formatDataAsOf(data)}</span>
+            {data?.workspace_mode === 'demo' && <span className="demo-badge">Demo data</span>}
             <button type="button" className="pill-btn" onClick={() => setCsvOpen(true)}>
               <Upload size={14} />
               Import CSV
@@ -442,7 +462,7 @@ export function App() {
               className={`setup-pill num ${setupDone >= 4 ? 'done' : ''}`}
               onClick={() => setSetupOpen(true)}
             >
-              Setup {setupDone}/4
+              Setup {setupDone}/{data?.setup_progress?.total ?? 8}
             </button>
           </div>
         </header>
@@ -519,6 +539,8 @@ export function App() {
           )
         ) : activeNav === 'settings' ? (
           <SettingsPage onRefresh={loadDashboard} onToast={showToast} />
+        ) : isLiveEmpty ? (
+          <EmptyWorkspace onStart={() => setSetupOpen(true)} />
         ) : <>
         <section className="kpi-row-4" aria-label="Portfolio overview">
           {/* Card 1: Monthly Revenue */}

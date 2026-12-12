@@ -5,11 +5,48 @@ process.env.DISABLE_SCHEDULER = "1";
 const { openDb, setDb, db } = await import("../src/db.ts");
 setDb(openDb(":memory:"));
 const { computeClient, runAggregation } = await import("../src/engine.ts");
+const { getWorkspaceMode, setWorkspaceMode } = await import("../src/engine.ts");
 const { upsertTimeEntries, reattributeUntagged, validTimeEntry } = await import("../src/ingest.ts");
 const { numbersAreGrounded, fillPlaceholders, templateBrief, buildBriefInput } = await import("../src/brief.ts");
 const { createApp } = await import("../src/server.ts");
+const { getDashboard } = await import("../src/dashboard.ts");
 
 const base = { watchBurnPct: 90, targetMarginPct: 35 };
+
+test("workspace: a fresh database is live and has no KPI values", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    const dashboard = getDashboard("2026-12");
+    assert.equal(getWorkspaceMode(), "live");
+    assert.equal(dashboard.workspace_mode, "live");
+    assert.equal(dashboard.has_approved_data, false);
+    assert.deepEqual(dashboard.setup_progress, { completed: 0, total: 8 });
+    assert.equal(dashboard.data_completeness, null);
+    assert.equal(dashboard.kpis.monthly_retainer_revenue.value, null);
+    assert.equal(dashboard.kpis.monthly_retainer_revenue.state, "unavailable");
+    assert.deepEqual(dashboard.kpis.monthly_retainer_revenue.missing_sources, ["revenue"]);
+    assert.equal(dashboard.kpis.net_delivery_margin.value, null);
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("workspace: demo mode is explicit, never the fresh-db default", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    assert.equal(getWorkspaceMode(), "live");
+    setWorkspaceMode("demo");
+    assert.equal(getWorkspaceMode(), "demo");
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
 
 test("engine: over-scope client reproduces demo figures", () => {
   const m = computeClient({ retainer_usd: 52000, hours_cap: 160, hours_used: 186, labor_cost_usd: 40872, contractor_cost_usd: 0, overage_rate_usd: 175 }, base);

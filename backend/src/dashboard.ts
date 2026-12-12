@@ -1,7 +1,7 @@
 import { db, currentPeriod } from "./db.ts";
 import { CONNECTORS } from "./connectors/index.ts";
 import { latestBrief } from "./brief.ts";
-import { periodPace, periodBounds } from "./engine.ts";
+import { getWorkspaceMode, periodPace, periodBounds } from "./engine.ts";
 
 const prevPeriod = (p: string) => {
   const [y, m] = p.split("-").map(Number);
@@ -16,6 +16,7 @@ function latestTs(a: string | null | undefined, b: string | null | undefined): s
 
 export function getDashboard(period = currentPeriod()) {
   const d = db();
+  const workspace_mode = getWorkspaceMode();
   const p = JSON.parse((d.prepare("SELECT payload_json FROM portfolio_metrics WHERE period_month = ?").get(period) as any)?.payload_json ?? "null");
   const prev = JSON.parse((d.prepare("SELECT payload_json FROM portfolio_metrics WHERE period_month = ?").get(prevPeriod(period)) as any)?.payload_json ?? "null");
   const pace = periodPace(period);
@@ -52,6 +53,20 @@ export function getDashboard(period = currentPeriod()) {
   const handledMap = new Map(handledRows.map((h) => [h.client_id, { action: h.action, reason: h.reason, actor: h.actor, created_at: h.created_at }]));
 
   const { start, end } = periodBounds(period);
+  const approvedTimeRows = Number((d.prepare("SELECT COUNT(*) AS n FROM time_entries WHERE deleted = 0 AND logged_at >= ? AND logged_at < ?").get(start, end) as any)?.n ?? 0);
+  const approvedRevenueRows = Number((d.prepare("SELECT COUNT(*) AS n FROM invoices_costs WHERE period_month = ?").get(period) as any)?.n ?? 0);
+  const lastTrustedAt = latestTs(
+    (d.prepare("SELECT MAX(updated_at) AS ts FROM time_entries WHERE deleted = 0 AND logged_at >= ? AND logged_at < ?").get(start, end) as any)?.ts,
+    (d.prepare("SELECT MAX(updated_at) AS ts FROM invoices_costs WHERE period_month = ?").get(period) as any)?.ts,
+  );
+  const hasApprovedData = Boolean(p) && (approvedTimeRows > 0 || approvedRevenueRows > 0 || workspace_mode === "demo");
+  const stale = lastTrustedAt ? (Date.now() - Date.parse(lastTrustedAt.replace(" ", "T") + (lastTrustedAt.endsWith("Z") ? "" : "Z"))) > 3 * 86400000 : false;
+  const kpiState = (value: number | null, missing_sources: string[], required: boolean): { value: number | null; state: "current" | "provisional" | "stale" | "unavailable"; missing_sources: string[]; last_trusted_at: string | null } => ({
+    value: required && missing_sources.length ? null : value,
+    state: missing_sources.length ? "unavailable" : stale ? "stale" : "current",
+    missing_sources,
+    last_trusted_at: lastTrustedAt,
+  });
   const weeklyRows = d.prepare(`
     SELECT client_id,
       CAST((CAST(substr(logged_at, 9, 2) AS INTEGER) - 1) / 7 AS INTEGER) AS week_idx,
@@ -95,7 +110,40 @@ export function getDashboard(period = currentPeriod()) {
   const delta = p && prev && prev.retainer_revenue_usd > 0
     ? Math.round(((p.retainer_revenue_usd - prev.retainer_revenue_usd) / prev.retainer_revenue_usd) * 1000) / 10 : null;
 
+  const revenueMissing = workspace_mode === "live" && approvedRevenueRows === 0 ? ["revenue"] : [];
+  const timeMissing = workspace_mode === "live" && approvedTimeRows === 0 ? ["time"] : [];
+  const kpis = {
+    monthly_retainer_revenue: {
+      ...kpiState(p?.retainer_revenue_usd ?? null, revenueMissing, true),
+      value_usd: kpiState(p?.retainer_revenue_usd ?? null, revenueMissing, true).value,
+      delta_pct_vs_prev: delta, active_clients: p?.active_clients ?? 0,
+      calc_breakdown: p ? { formula: "Sum of active client revenue / retainers", clients: clients.map((c) => ({ id: c.id, name: c.name, billing_model: c.billing_model, revenue_usd: c.retainer })) } : undefined,
+    },
+    net_delivery_margin: {
+      ...kpiState(p?.net_margin_pct ?? null, [...revenueMissing, ...timeMissing], true),
+      value_pct: kpiState(p?.net_margin_pct ?? null, [...revenueMissing, ...timeMissing], true).value,
+      target_pct: p?.target_margin_pct ?? 35, loaded_cost_usd: p?.loaded_cost_usd ?? null, projected_eom_cost_usd: p?.projected_eom_cost_usd ?? null,
+      mtd_prorated_margin_pct: p?.mtd_prorated_margin_pct ?? null,
+      calc_breakdown: p ? { formula: "(Revenue - Projected EOM Cost) / Revenue", mtd_note: "MTD pro-rated margin excludes fixed-fee projects (tracked on lifetime margin).", revenue_usd: p.retainer_revenue_usd, loaded_cost_usd: p.loaded_cost_usd, projected_eom_cost_usd: p.projected_eom_cost_usd ?? p.loaded_cost_usd, mtd_prorated_margin_pct: p.mtd_prorated_margin_pct ?? p.net_margin_pct, labor_cost_usd: p.labor_cost_usd ?? 0, contractor_cost_usd: p.contractor_cost_usd ?? 0, by_person: p.by_person ?? [], top_people: p.top_people ?? (p.by_person ?? []).slice(0, 5) } : undefined,
+    },
+    unbilled_scope_creep: {
+      ...kpiState(p?.unbilled_overage_usd ?? null, timeMissing, true),
+      value_usd: kpiState(p?.unbilled_overage_usd ?? null, timeMissing, true).value,
+      projected_unbilled_usd: p?.projected_unbilled_usd ?? null, over_scope_count: p?.over_scope_count ?? null, overage_hours: p?.overage_hours ?? null,
+      calc_breakdown: p ? { formula: "Sum of max(0, Hours Used - Hours Cap) * Overage Rate", current_unbilled_usd: p.unbilled_overage_usd, projected_unbilled_usd: p.projected_unbilled_usd ?? 0, clients: clients.filter((c) => c.unbilled_overage_usd > 0 || c.projected_unbilled_usd > 0).map((c) => ({ id: c.id, name: c.name, overage_hours: c.overage_hours, overage_rate_usd: c.overage_rate_usd, unbilled_overage_usd: c.unbilled_overage_usd, projected_unbilled_usd: c.projected_unbilled_usd })) } : undefined,
+    },
+    team_utilization: {
+      ...kpiState(p?.utilization_pct ?? null, timeMissing, true),
+      value_pct: kpiState(p?.utilization_pct ?? null, timeMissing, true).value,
+      billable_hours: p?.billable_hours ?? null, available_hours: p?.available_hours ?? null,
+      calc_breakdown: p ? { formula: "Billable Hours / Team Available Hours", billable_hours: p.billable_hours, available_hours: p.available_hours, roster_complete: p.roster_complete ?? false, by_person: p.team_by_person ?? p.by_person ?? [], top_people: p.top_people ?? (p.by_person ?? []).slice(0, 5) } : undefined,
+    },
+  };
+
   return {
+    workspace_mode,
+    has_approved_data: hasApprovedData,
+    setup_progress: { completed: workspace_mode === "demo" ? 8 : hasApprovedData ? 1 : 0, total: 8 },
     period_month: period,
     day_of_month: p?.day_of_month ?? pace.daysElapsed,
     days_in_month: p?.days_in_month ?? pace.daysInMonth,
@@ -105,73 +153,11 @@ export function getDashboard(period = currentPeriod()) {
     missing_cost_rates_count: p?.missing_cost_rates_count ?? 0,
     missing_cost_rates_users: p?.missing_cost_rates_users ?? [],
     sync_health: { status: health, last_synced_at: lastSync, integrations },
-    data_completeness: p ? {
+    data_completeness: p && hasApprovedData ? {
       pct: p.data_completeness_pct, untagged_entries: p.untagged_entries, untagged_hours: p.untagged_hours,
       total_entries: p.total_entries, bucket: "Unattributed / Needs Tagging",
     } : null,
-    kpis: p ? {
-      monthly_retainer_revenue: {
-        value_usd: p.retainer_revenue_usd,
-        delta_pct_vs_prev: delta,
-        active_clients: p.active_clients,
-        calc_breakdown: {
-          formula: "Sum of active client revenue / retainers",
-          clients: clients.map((c) => ({ id: c.id, name: c.name, billing_model: c.billing_model, revenue_usd: c.retainer })),
-        },
-      },
-      net_delivery_margin: {
-        value_pct: p.net_margin_pct,
-        target_pct: p.target_margin_pct,
-        loaded_cost_usd: p.loaded_cost_usd,
-        projected_eom_cost_usd: p.projected_eom_cost_usd ?? p.loaded_cost_usd,
-        mtd_prorated_margin_pct: p.mtd_prorated_margin_pct ?? p.net_margin_pct,
-        calc_breakdown: {
-          formula: "(Revenue - Projected EOM Cost) / Revenue",
-          mtd_note: "MTD pro-rated margin excludes fixed-fee projects (tracked on lifetime margin).",
-          revenue_usd: p.retainer_revenue_usd,
-          loaded_cost_usd: p.loaded_cost_usd,
-          projected_eom_cost_usd: p.projected_eom_cost_usd ?? p.loaded_cost_usd,
-          mtd_prorated_margin_pct: p.mtd_prorated_margin_pct ?? p.net_margin_pct,
-          labor_cost_usd: p.labor_cost_usd ?? 0,
-          contractor_cost_usd: p.contractor_cost_usd ?? 0,
-          by_person: p.by_person ?? [],
-          top_people: p.top_people ?? (p.by_person ?? []).slice(0, 5),
-        },
-      },
-      unbilled_scope_creep: {
-        value_usd: p.unbilled_overage_usd,
-        projected_unbilled_usd: p.projected_unbilled_usd ?? 0,
-        over_scope_count: p.over_scope_count,
-        overage_hours: p.overage_hours,
-        calc_breakdown: {
-          formula: "Sum of max(0, Hours Used - Hours Cap) * Overage Rate",
-          current_unbilled_usd: p.unbilled_overage_usd,
-          projected_unbilled_usd: p.projected_unbilled_usd ?? 0,
-          clients: clients
-            .filter((c) => c.unbilled_overage_usd > 0 || c.projected_unbilled_usd > 0)
-            .map((c) => ({
-              id: c.id, name: c.name,
-              overage_hours: c.overage_hours,
-              overage_rate_usd: c.overage_rate_usd,
-              unbilled_overage_usd: c.unbilled_overage_usd,
-              projected_unbilled_usd: c.projected_unbilled_usd,
-            })),
-        },
-      },
-      team_utilization: {
-        value_pct: p.utilization_pct,
-        billable_hours: p.billable_hours,
-        available_hours: p.available_hours,
-        calc_breakdown: {
-          formula: "Billable Hours / Team Available Hours",
-          billable_hours: p.billable_hours,
-          available_hours: p.available_hours,
-          roster_complete: p.roster_complete ?? false,
-          by_person: p.team_by_person ?? p.by_person ?? [],
-          top_people: p.top_people ?? (p.by_person ?? []).slice(0, 5),
-        },
-      },
-    } : null,
+    kpis,
     clients,
     brief: latestBrief(period),
   };

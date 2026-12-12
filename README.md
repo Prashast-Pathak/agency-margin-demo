@@ -9,7 +9,7 @@ The backend serves the built dashboard and API on port `8787`:
 ```bash
 cd backend
 npm install
-npm run seed   # optional demo data
+npm run seed   # optional demo data; explicitly marks the workspace as Demo
 npm start
 ```
 
@@ -33,4 +33,9 @@ See [`backend/README.md`](backend/README.md) for API routes, connector setup, sc
 
 ## Current status
 
-The demo dashboard is functional with seeded data. Provider credentials, production authentication, encrypted token storage, and deployment configuration still need to be supplied before production use.
+The dashboard supports two explicit workspace modes:
+
+- A fresh database is a **Live workspace**. It starts empty, shows `No data yet`, and does not calculate KPIs until approved data exists.
+- `npm run seed` loads the synthetic demonstration dataset and marks the workspace as **Demo data**. This is the only mode allowed to show seeded numbers.
+
+The first-run screen exposes an eight-step setup path. The next product layers are onboarding, raw-file staging/review, local folder ingestion, durable jobs, deliverables, and production access/deployment hardening. Provider credentials, production authentication, encrypted token storage, and deployment configuration still need to be supplied before production use.

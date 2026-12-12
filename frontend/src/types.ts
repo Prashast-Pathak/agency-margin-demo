@@ -1,6 +1,14 @@
 export type BillingModel = 'retainer' | 'tm' | 'fixed_fee';
 export type ClientStatus = 'Over-Scope' | 'Watch' | 'Healthy';
 export type ClientActionType = 'email_sent' | 'change_order' | 'absorbed' | 'snoozed' | 'clear';
+export type KpiState = 'current' | 'provisional' | 'stale' | 'unavailable';
+
+export interface KpiHealth {
+  value: number | null;
+  state: KpiState;
+  missing_sources: string[];
+  last_trusted_at?: string | null;
+}
 
 export interface PersonWeeklyHourPoint {
   week_start: string;
@@ -120,6 +128,9 @@ export interface BriefEmailDraft {
 }
 
 export interface DashboardData {
+  workspace_mode: 'demo' | 'live';
+  has_approved_data: boolean;
+  setup_progress: { completed: number; total: number };
   period_month: string;
   day_of_month: number;
   days_in_month: number;
@@ -143,9 +154,9 @@ export interface DashboardData {
     untagged_hours: number;
     total_entries: number;
     bucket?: string;
-  };
+  } | null;
   kpis: {
-    monthly_retainer_revenue: {
+    monthly_retainer_revenue: KpiHealth & {
       value_usd: number;
       delta_pct_vs_prev?: number | null;
       active_clients: number;
@@ -159,8 +170,8 @@ export interface DashboardData {
         }>;
       };
     };
-    net_delivery_margin: {
-      value_pct: number;
+    net_delivery_margin: KpiHealth & {
+      value_pct: number | null;
       target_pct: number;
       loaded_cost_usd: number;
       projected_eom_cost_usd: number;
@@ -177,7 +188,7 @@ export interface DashboardData {
         by_person?: PersonStat[];
       };
     };
-    unbilled_scope_creep: {
+    unbilled_scope_creep: KpiHealth & {
       value_usd: number;
       projected_unbilled_usd: number;
       over_scope_count: number;
@@ -196,7 +207,7 @@ export interface DashboardData {
         }>;
       };
     };
-    team_utilization: {
+    team_utilization: KpiHealth & {
       value_pct: number;
       billable_hours: number;
       available_hours: number;

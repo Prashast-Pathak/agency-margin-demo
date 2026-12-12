@@ -65,6 +65,18 @@ export function getEffectiveSettings() {
   };
 }
 
+export type WorkspaceMode = "demo" | "live";
+
+export function getWorkspaceMode(): WorkspaceMode {
+  const row = db().prepare("SELECT value_json FROM settings WHERE key = 'workspace.mode'").get() as { value_json: string } | undefined;
+  return row?.value_json === '"demo"' ? "demo" : "live";
+}
+
+export function setWorkspaceMode(mode: WorkspaceMode) {
+  db().prepare(`INSERT INTO settings (key, value_json, updated_at) VALUES ('workspace.mode', ?, datetime('now'))
+    ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`).run(JSON.stringify(mode));
+}
+
 export function periodPace(period: string, asOfDate = localDate()) {
   const [y, m] = period.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();

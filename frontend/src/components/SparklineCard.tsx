@@ -75,6 +75,7 @@ export interface SparklineCardProps {
   chart?: KpiMiniChart;
   footerChips?: FooterChipItem[];
   onClick?: () => void;
+  state?: 'current' | 'provisional' | 'stale' | 'unavailable';
 }
 
 function MiniBarChart({
@@ -327,6 +328,7 @@ export function SparklineCard({
   chart,
   footerChips,
   onClick,
+  state = 'current',
 }: SparklineCardProps) {
   const className = `spark-card lk-card lk-card--${tint}`;
 
@@ -346,6 +348,7 @@ export function SparklineCard({
           <span className="spark-val num">{value}</span>
         </div>
         {subLabel && <div className="lk-sublabel lk-sublabel-pill num">{subLabel}</div>}
+        {state !== 'current' && <div className={`kpi-state-chip kpi-state-${state}`}>{state === 'unavailable' ? 'Unavailable' : state}</div>}
       </div>
 
       {footerChips && footerChips.length > 0 && (

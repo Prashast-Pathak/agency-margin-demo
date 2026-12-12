@@ -2,7 +2,7 @@
 // Safe to re-run: every write is an idempotent upsert (and clears stale seed rows).
 import { db, currentPeriod, localDate, tx } from "./db.ts";
 import { upsertTimeEntries, upsertTasks, upsertInvoicesCosts, type TimeEntryIn } from "./ingest.ts";
-import { runAggregation } from "./engine.ts";
+import { runAggregation, setWorkspaceMode } from "./engine.ts";
 import { generateBrief } from "./brief.ts";
 
 const TEAM = [
@@ -144,6 +144,7 @@ const CLIENTS = [
 ];
 
 const d = db();
+setWorkspaceMode("demo");
 const today = localDate();
 const period = currentPeriod();
 const maxDay = period === today.slice(0, 7) ? Math.min(9, Math.max(1, Number(today.slice(8, 10)))) : 9;
