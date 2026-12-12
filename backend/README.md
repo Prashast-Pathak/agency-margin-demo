@@ -53,6 +53,7 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 | GET | `/api/data-quality?period=YYYY-MM` | counts of unattributed rows, missing cost rates, and source-level issues |
 | GET | `/api/imports?limit=50` | import history and data-cleaning outcomes |
 | GET | `/api/review-items` | grouped staging decisions waiting for approval |
+| GET | `/api/intake-jobs` | durable folder-intake queue status |
 | POST | `/api/raw-files/:id/approve` | approve staged evidence for canonical reporting |
 | POST | `/api/raw-files/:id/undo` | supersede canonical rows from an import and recompute safely |
 | GET | `/api/integrations` | provider connection and latest sync health |
@@ -77,3 +78,7 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 For CSV, call `POST /api/import/csv` with `{ "csv": "...", "preview": true }` first. The response returns an `import_id`, fingerprint, raw-file id, staging count, and review item. Review `error_rows` and `unmatched_clients`, then repeat with `preview: false` and that `import_id` to approve and commit the exact previewed file. If the file changes, the backend rejects the commit and requires a fresh preview. Raw evidence is sealed at rest under `RAW_STORE_DIR`; metadata and every approval/undo decision are audited. Raw files are never emitted in logs.
 
 Mapping refs: time entries match on project id, then `client:<id>`; ClickUp `list:/folder:/space:<id>`; Asana `project:<gid>`; QuickBooks `customer:<id>`; Xero `contact:<id>`.
+
+### Local inbox watcher
+
+Set `INBOX_DIRS=/path/to/client/inbox,/path/to/another/inbox` when MarginBrief runs on the client’s computer. Only CSV files are queued; a stable file is fingerprinted and placed in the durable `intake_jobs` table. The watcher scans on filesystem events and every 60 seconds as a fallback. Jobs read the file, seal the raw evidence, create staging rows, and stop at the review inbox—folder intake never silently promotes data into KPIs.

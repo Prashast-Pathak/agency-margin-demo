@@ -330,6 +330,27 @@ const MIGRATIONS: [number, string][] = [
        ALTER TABLE tasks ADD COLUMN raw_file_id TEXT REFERENCES raw_files(id);
        ALTER TABLE tasks ADD COLUMN superseded INTEGER NOT NULL DEFAULT 0;
        ALTER TABLE import_batches ADD COLUMN raw_file_id TEXT REFERENCES raw_files(id);`],
+  [10, `CREATE TABLE IF NOT EXISTS intake_jobs (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         kind TEXT NOT NULL DEFAULT 'file',
+         path TEXT NOT NULL,
+         fingerprint TEXT,
+         status TEXT NOT NULL CHECK (status IN ('queued','running','succeeded','failed')),
+         attempts INTEGER NOT NULL DEFAULT 0,
+         raw_file_id TEXT REFERENCES raw_files(id),
+         error_message TEXT,
+         created_at TEXT NOT NULL DEFAULT (datetime('now')),
+         started_at TEXT,
+         finished_at TEXT,
+         UNIQUE(path, fingerprint)
+       );
+       CREATE INDEX IF NOT EXISTS ix_intake_jobs_due ON intake_jobs(status, id);
+       CREATE TABLE IF NOT EXISTS watch_folders (
+         path TEXT PRIMARY KEY,
+         enabled INTEGER NOT NULL DEFAULT 1,
+         last_scan_at TEXT,
+         created_at TEXT NOT NULL DEFAULT (datetime('now'))
+       );`],
 ];
 
 function migrate(d: DatabaseSync) {

@@ -15,6 +15,7 @@ import { validateApproval, approveAndSend, sweepStuckEmails } from "./email.ts";
 import { reattributeUntagged, resolveClient } from "./ingest.ts";
 import { getConnector } from "./connectors/index.ts";
 import { startScheduler } from "./jobs/scheduler.ts";
+import { configuredFolders, startFolderWatcher } from "./watcher.ts";
 import { log } from "./log.ts";
 import { approveRawFile, listReviewItems, recordRawCsv, stageRawCsv, undoRawFile } from "./staging.ts";
 
@@ -393,6 +394,9 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (m === "GET" && path === "/api/data-quality") return send(res, 200, getDataQuality(period(u)));
   if (m === "GET" && path === "/api/review-items") return send(res, 200, { items: listReviewItems() });
+  if (m === "GET" && path === "/api/intake-jobs") {
+    return send(res, 200, { jobs: db().prepare(`SELECT id, kind, path, fingerprint, status, attempts, raw_file_id, error_message, created_at, started_at, finished_at FROM intake_jobs ORDER BY id DESC LIMIT 100`).all() });
+  }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/approve$/))) {
     approveRawFile(decodeURIComponent(match[1]), "Founder");
     return send(res, 200, { ok: true });
@@ -697,10 +701,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   runAggregation();
   const server = createApp().listen(config.port, () => log.info("listening", { port: config.port }));
   const stopScheduler = process.env.DISABLE_SCHEDULER !== "1" ? startScheduler() : () => {};
+  const stopWatcher = startFolderWatcher(configuredFolders());
   // Graceful shutdown: stop taking work, let in-flight requests finish, close the DB cleanly.
   const shutdown = (sig: string) => {
     log.info("shutting down", { sig });
     stopScheduler();
+    stopWatcher();
     server.close(() => { try { db().close(); } catch {} process.exit(0); });
     setTimeout(() => process.exit(0), 10_000).unref();
   };
