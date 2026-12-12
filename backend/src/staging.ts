@@ -97,6 +97,28 @@ export function approveRawFile(rawFileId: string, actor: string) {
   });
 }
 
+export function rejectRawFile(rawFileId: string, actor: string) {
+  const d = db();
+  tx(d, () => {
+    const raw = d.prepare("SELECT status FROM raw_files WHERE id = ?").get(rawFileId) as { status: string } | undefined;
+    if (!raw) throw new Error("Raw file not found");
+    if (!["staged", "held"].includes(raw.status)) throw new Error("Only pending imports can be rejected");
+    const pending = d.prepare("SELECT id, staging_row_ids_json FROM review_items WHERE decision IS NULL").all() as { id: number; staging_row_ids_json: string }[];
+    const lookup = d.prepare("SELECT raw_file_id FROM staging_rows WHERE id = ?");
+    let closed = 0;
+    for (const item of pending) {
+      const ids = JSON.parse(item.staging_row_ids_json) as number[];
+      if (!ids.length || !ids.every((id) => (lookup.get(id) as any)?.raw_file_id === rawFileId)) continue;
+      d.prepare("UPDATE review_items SET decision = 'rejected', decided_by = ?, decided_at = datetime('now') WHERE id = ?").run(actor, item.id);
+      closed++;
+    }
+    if (!closed) throw new Error("No pending review for this file");
+    d.prepare("UPDATE staging_rows SET status = 'rejected' WHERE raw_file_id = ? AND status IN ('review','auto')").run(rawFileId);
+    d.prepare("UPDATE raw_files SET status = 'held' WHERE id = ?").run(rawFileId);
+    d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('raw_file', ?, 'rejected', ?, '{}')").run(rawFileId, actor);
+  });
+}
+
 export function listReviewItems(limit = 100) {
   const rawId = db().prepare("SELECT raw_file_id FROM staging_rows WHERE id = ?");
   return db().prepare(`SELECT id, kind, staging_row_ids_json, question, options_json, decided_by, decision, decided_at

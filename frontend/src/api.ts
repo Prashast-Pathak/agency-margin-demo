@@ -160,6 +160,10 @@ export function approveRawFile(rawFileId: string): Promise<{ ok: boolean }> {
   return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/approve`, { method: 'POST', body: '{}' });
 }
 
+export function rejectRawFile(rawFileId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/reject`, { method: 'POST', body: '{}' });
+}
+
 export function undoRawFile(rawFileId: string): Promise<{ ok: boolean }> {
   return apiFetch(`/api/raw-files/${encodeURIComponent(rawFileId)}/undo`, { method: 'POST', body: '{}' });
 }

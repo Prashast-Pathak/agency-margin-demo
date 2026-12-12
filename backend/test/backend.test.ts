@@ -131,6 +131,29 @@ test("onboarding: persists explicit setup decisions without inventing client dat
   }
 });
 
+test("staging: rejection preserves evidence, closes review, and refuses approved files", async () => {
+  const { rejectRawFile } = await import('../src/staging.ts');
+  const { readFileSync } = await import('node:fs');
+  const previous = db();
+  const isolated = openDb(':memory:');
+  setDb(isolated);
+  try {
+    const csv = 'project_id,hours\nrejection-case,4';
+    const raw = recordRawCsv(csv, 'rejection.csv', 'reviewer');
+    stageRawCsv(raw.id, csv);
+    const path = (isolated.prepare('SELECT stored_path FROM raw_files WHERE id = ?').get(raw.id) as any).stored_path;
+    const evidence = readFileSync(path);
+    rejectRawFile(raw.id, 'reviewer');
+    assert.deepEqual(readFileSync(path), evidence);
+    assert.equal(listReviewItems().length, 0);
+    assert.equal((isolated.prepare('SELECT status FROM staging_rows').get() as any).status, 'rejected');
+    assert.equal((isolated.prepare("SELECT decided_by FROM review_items WHERE decision = 'rejected'").get() as any).decided_by, 'reviewer');
+    assert.throws(() => rejectRawFile(raw.id, 'reviewer'), /No pending/);
+    isolated.prepare("UPDATE raw_files SET status = 'approved' WHERE id = ?").run(raw.id);
+    assert.throws(() => rejectRawFile(raw.id, 'reviewer'), /Only pending/);
+  } finally { setDb(previous); isolated.close(); }
+});
+
 test("staging: duplicate evidence is ignored, approval closes review, undo supersedes canonical rows", () => {
   const existing = db();
   const blank = openDb(":memory:");
@@ -617,6 +640,23 @@ test("api: named source header drift is held while approved data remains untouch
     assert.equal(second.held, true);
     assert.equal(second.structural_drift, true);
     assert.equal((db().prepare("SELECT status FROM raw_files WHERE id = ?").get(second.raw_file_id) as any).status, "held");
+  } finally { srv.close(); }
+});
+
+test("api: rejected files cannot bypass review through approve, preview, or saved commit", async () => {
+  const srv = createApp().listen(0);
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  const headers = { authorization: 'Bearer test-token', 'content-type': 'application/json' };
+  const csv = 'project_id,user_id,hours,billable,hourly_cost_usd,logged_at\nreject-api-project,reviewer,2,true,50,2026-12-01';
+  const post = (path: string, body = {}) => fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body) });
+  try {
+    const preview = await (await post('/api/import/csv', { csv, preview: true })).json();
+    assert.ok(preview.raw_file_id);
+    assert.equal((await post(`/api/raw-files/${preview.raw_file_id}/reject`)).status, 200);
+    assert.equal((await post(`/api/raw-files/${preview.raw_file_id}/approve`)).status, 409);
+    assert.equal((await post('/api/import/csv', { csv, preview: true })).status, 409);
+    assert.equal((await post('/api/import/csv', { csv, import_id: preview.import_id })).status, 409);
+    assert.equal((db().prepare('SELECT COUNT(*) AS n FROM time_entries WHERE raw_file_id = ?').get(preview.raw_file_id) as any).n, 0);
   } finally { srv.close(); }
 });
 

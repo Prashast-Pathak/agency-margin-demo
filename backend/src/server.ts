@@ -20,7 +20,7 @@ import { createDeliverable, listDeliverables, linkTask, updateDeliverable } from
 import { contextFromRequest, createUser, login, logout, roleAllowed, sessionToken, userCount, type AuthContext, type Role } from "./auth.ts";
 import { backupNow, listBackups } from "./backup.ts";
 import { log } from "./log.ts";
-import { approveRawFile, listReviewItems, recordRawCsv, stageRawCsv, undoRawFile } from "./staging.ts";
+import { approveRawFile, rejectRawFile, listReviewItems, recordRawCsv, stageRawCsv, undoRawFile } from "./staging.ts";
 import { createAction, listActions, updateAction } from "./actions.ts";
 import { markSourceReceived, matchSourceProfile } from "./sourceProfiles.ts";
 import { supportBundle } from "./support.ts";
@@ -536,6 +536,12 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     try { return send(res, 200, linkTask(decodeURIComponent(match[1]), Number(body.task_id))); }
     catch (e) { throw new HttpErr(400, (e as Error).message); }
   }
+  if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/reject$/))) {
+    requireRole("owner", "finance", "delivery_lead");
+    try { rejectRawFile(decodeURIComponent(match[1]), auth.username); }
+    catch (e) { throw new HttpErr(409, (e as Error).message); }
+    return send(res, 200, { ok: true });
+  }
   if (m === "POST" && (match = path.match(/^\/api\/raw-files\/([^/]+)\/approve$/))) {
     requireRole("owner", "finance", "delivery_lead");
     return send(res, 200, { ok: true, ...promoteRawFile(decodeURIComponent(match[1]), auth.username) });
@@ -620,6 +626,9 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const raw = existingBatch?.raw_file_id
       ? { id: existingBatch.raw_file_id, sha256: fingerprint, duplicate: false, status: "staged" }
       : recordRawCsv(b.csv, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, actor, feedKind);
+    if (db().prepare("SELECT 1 FROM staging_rows WHERE raw_file_id = ? AND status = 'rejected' LIMIT 1").get(raw.id)) {
+      throw new HttpErr(409, "This file was rejected; submit a corrected file for review");
+    }
     const sourceName = typeof b.source_name === "string" && b.source_name.trim() ? b.source_name.trim().slice(0, 200) : null;
     const incomingHeaders = parseCsvLine(b.csv.replace(/\r\n?/g, "\n").split("\n")[0] ?? "") ?? [];
     const sourceProfile = matchSourceProfile(sourceName, feedKind, incomingHeaders);

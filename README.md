@@ -33,6 +33,8 @@ See [`backend/README.md`](backend/README.md) for API routes, connector setup, sc
 
 ## Current status
 
+In Review Inbox, **Reject file** closes a pending review and preserves the original evidence. Rejected rows cannot enter reporting; submit a corrected file for a new review. Approved imports must use Undo instead. Rejection records the signed-in reviewer in the audit trail.
+
 The dashboard supports two explicit workspace modes:
 
 - A fresh database is a **Live workspace**. It starts empty, shows `No data yet`, and does not calculate KPIs until approved data exists.
