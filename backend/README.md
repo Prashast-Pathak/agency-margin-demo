@@ -86,11 +86,11 @@ To use system cron instead: `DISABLE_SCHEDULER=1` and call `node src/jobs/run.ts
 
 ### How data gets loaded
 
-1. A provider connector fetches records incrementally, with a small overlap so late edits are not missed.
-2. Each row is validated before it reaches SQLite. Invalid dates, IDs, numbers, and empty task names are skipped and counted.
-3. Accepted records are idempotently upserted using `(source_system, external_id)`, so retries and repeated CSV files do not duplicate data.
-4. Client mappings attach source projects/customers to agency clients. Unmatched records remain visible as **Unattributed / Needs Tagging**.
-5. The deterministic engine aggregates only accepted, non-deleted rows. `/api/data-quality` must be checked before treating a period as complete.
+1. A provider connector fetches records incrementally, with a small overlap so late edits are not missed, then writes one sealed raw payload into the local inbox/review pipeline.
+2. Each payload is staged with provenance and a grouped review item. Invalid dates, IDs, numbers, and empty task names are counted during promotion rather than silently becoming KPI rows.
+3. A human approval promotes the payload through idempotent `(source_system, external_id)` upserts; retries and repeated provider pulls do not duplicate data.
+4. Client mappings attach source projects/customers to agency clients. Unmatched records remain visible as **Unattributed / Needs Tagging** after approval.
+5. The deterministic engine aggregates only approved, non-deleted rows. `/api/data-quality` must be checked before treating a period as complete.
 
 For CSV, call `POST /api/import/csv` with `{ "source_type": "time|revenue|tasks", "csv": "...", "preview": true }` first. The response returns an `import_id`, fingerprint, raw-file id, staging count, and review item. Review `error_rows` and `unmatched_clients`, then repeat with `preview: false` and that `import_id` to approve and commit the exact previewed file. If the file changes, the backend rejects the commit and requires a fresh preview. Named feeds create a source profile from the first header signature; later header changes are held as structural drift and do not alter live canonical data. Raw evidence is sealed at rest under `RAW_STORE_DIR`; metadata and every approval/undo decision are audited. Raw files are never emitted in logs.
 

@@ -11,7 +11,7 @@ const { numbersAreGrounded, fillPlaceholders, templateBrief, buildBriefInput } =
 const { createApp } = await import("../src/server.ts");
 const { getDashboard } = await import("../src/dashboard.ts");
 const { getOnboarding, updateOnboarding } = await import("../src/onboarding.ts");
-const { recordRawCsv, stageRawCsv, listReviewItems, approveRawFile, undoRawFile } = await import("../src/staging.ts");
+const { recordRawCsv, stageRawCsv, recordRawPayload, stageRawPayload, listReviewItems, approveRawFile, undoRawFile } = await import("../src/staging.ts");
 const { createDeliverable, updateDeliverable, listDeliverables } = await import("../src/deliverables.ts");
 const { createUser, login, contextFromRequest } = await import("../src/auth.ts");
 const { backupNow, listBackups } = await import("../src/backup.ts");
@@ -550,6 +550,21 @@ test("api: approving a review item promotes its sealed raw file", async () => {
     const response = await fetch(`${url}/api/raw-files/${raw.id}/approve`, { method: "POST", headers: { authorization: "Bearer test-token", "x-csrf-token": "" } });
     assert.equal(response.status, 200);
     assert.equal((db().prepare("SELECT COUNT(*) AS n FROM time_entries WHERE external_id LIKE 'csv:%' AND raw_file_id = ? AND deleted = 0").get(raw.id) as any).n, 1);
+  } finally { srv.close(); }
+});
+
+test("provider payloads stay staged until approval, then promote with provenance", async () => {
+  const payload = { time: [{ source_system: "harvest", external_id: "provider-time-1", project_id: null, user_id: "provider-user", hours: 2, billable: true, hourly_cost_usd: 50, logged_at: "2026-12-01" }], tasks: [], invoices: [] };
+  const raw = recordRawPayload(payload, "harvest", "harvest-sync.json", "provider-sync");
+  stageRawPayload(raw.id, payload.time, "time");
+  assert.equal((db().prepare("SELECT COUNT(*) AS n FROM time_entries WHERE external_id = 'provider-time-1'").get() as any).n, 0);
+  const srv = createApp().listen(0);
+  const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  try {
+    const response = await fetch(`${url}/api/raw-files/${raw.id}/approve`, { method: "POST", headers: { authorization: "Bearer test-token" } });
+    assert.equal(response.status, 200);
+    const row = db().prepare("SELECT raw_file_id, hours FROM time_entries WHERE external_id = 'provider-time-1'").get() as any;
+    assert.equal(row.raw_file_id, raw.id); assert.equal(row.hours, 2);
   } finally { srv.close(); }
 });
 

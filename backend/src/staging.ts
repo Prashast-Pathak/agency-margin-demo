@@ -7,6 +7,10 @@ import { seal } from "./crypto.ts";
 
 export type RawFileResult = { id: string; sha256: string; duplicate: boolean; status: string };
 
+export function recordRawPayload(payload: unknown, feed: string, originalName: string, actor: string): RawFileResult {
+  return recordRawCsv(JSON.stringify(payload), originalName, actor, feed);
+}
+
 export function recordRawCsv(csv: string, originalName: string | null, actor: string, feed = "csv"): RawFileResult {
   const d = db();
   const sha256 = createHash("sha256").update(csv.replace(/\r\n?/g, "\n"), "utf8").digest("hex");
@@ -53,6 +57,27 @@ export function stageRawCsv(rawFileId: string, csv: string, reviewReason = "CSV 
     (stageRawCsv as any)._lastReviewId = Number(item.lastInsertRowid);
   });
   return { rows: rowIds.length, review_item_id: Number((stageRawCsv as any)._lastReviewId) };
+}
+
+export function stageRawPayload(rawFileId: string, records: unknown[], kind: string, reviewReason = "Provider records require review before approval") {
+  const d = db(); const rowIds: number[] = [];
+  tx(d, () => {
+    const insert = d.prepare(`INSERT OR IGNORE INTO staging_rows
+      (raw_file_id, row_no, original_json, normalized_json, entity_key, confidence, status, issues_json)
+      VALUES (?, ?, ?, ?, ?, ?, 'review', ?)`);
+    records.forEach((record, index) => {
+      const original = JSON.stringify(record);
+      insert.run(rawFileId, index + 1, original, JSON.stringify({}), null, 0, JSON.stringify([reviewReason]));
+      const row = d.prepare("SELECT id FROM staging_rows WHERE raw_file_id = ? AND row_no = ?").get(rawFileId, index + 1) as { id: number };
+      rowIds.push(row.id);
+      d.prepare("INSERT INTO transformations (staging_row_id, field, original, normalized, rule, confidence) VALUES (?, '*', ?, '{}', 'provider_payload_staged', 1)").run(row.id, original);
+    });
+    const item = d.prepare(`INSERT INTO review_items (kind, staging_row_ids_json, question, options_json)
+      VALUES (?, ?, ?, '[]')`).run(`${kind}_sync`, JSON.stringify(rowIds), `${reviewReason}. Review the grouped provider payload before it changes canonical reporting.`);
+    d.prepare("UPDATE raw_files SET status = 'staged' WHERE id = ?").run(rawFileId);
+    (stageRawPayload as any)._lastReviewId = Number(item.lastInsertRowid);
+  });
+  return { rows: rowIds.length, review_item_id: Number((stageRawPayload as any)._lastReviewId) };
 }
 
 export function approveRawFile(rawFileId: string, actor: string) {

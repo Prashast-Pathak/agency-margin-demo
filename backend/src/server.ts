@@ -12,7 +12,7 @@ import { getDataQuality } from "./quality.ts";
 import { runAggregation, getEffectiveSettings } from "./engine.ts";
 import { generateBrief } from "./brief.ts";
 import { validateApproval, approveAndSend, sweepStuckEmails } from "./email.ts";
-import { reattributeUntagged, resolveClient } from "./ingest.ts";
+import { reattributeUntagged, resolveClient, upsertTimeEntries, upsertTasks, upsertInvoicesCosts, tombstoneInvoices } from "./ingest.ts";
 import { getConnector } from "./connectors/index.ts";
 import { startScheduler } from "./jobs/scheduler.ts";
 import { configuredFolders, startFolderWatcher } from "./watcher.ts";
@@ -339,10 +339,24 @@ function promoteRawFile(rawFileId: string, actor: string) {
   if (raw.status === "superseded") throw new HttpErr(409, "Raw file is already superseded");
   const csv = unseal(readFileSync(raw.stored_path, "utf8"));
   if (csv == null) throw new HttpErr(500, "Raw file could not be decrypted");
-  const feed = raw.feed === "revenue" || raw.feed === "tasks" ? raw.feed : "time";
-  const result = feed === "time"
-    ? importCsvTimeEntries(csv, { preview: false, raw_file_id: raw.id })
-    : importCsvFeed(csv, feed, { preview: false, raw_file_id: raw.id });
+  const providerFeed = !["csv", "time", "revenue", "tasks"].includes(raw.feed);
+  let feed = raw.feed === "revenue" || raw.feed === "tasks" ? raw.feed : "time";
+  let result: any;
+  if (providerFeed) {
+    const payload = JSON.parse(csv) as any;
+    const t = Array.isArray(payload.time) ? payload.time : [];
+    const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+    const invoices = Array.isArray(payload.invoices) ? payload.invoices : [];
+    const timeResult = t.length ? upsertTimeEntries(t) : { accepted: 0, skipped: 0 };
+    const taskResult = tasks.length ? upsertTasks(tasks) : { accepted: 0, skipped: 0 };
+    const invoiceResult = invoices.length ? upsertInvoicesCosts(invoices) : { accepted: 0, skipped: 0 };
+    const tag = (table: string, ids: string[]) => { const stmt = db().prepare(`UPDATE ${table} SET raw_file_id = ? WHERE source_system = ? AND external_id = ?`); ids.forEach((id) => stmt.run(raw.id, raw.feed, id)); };
+    tag("time_entries", t.map((r) => String(r.external_id))); tag("tasks", tasks.map((r) => String(r.external_id))); tag("invoices_costs", invoices.map((r) => String(r.external_id)));
+    if (Array.isArray(payload.deleted_invoice_prefixes)) tombstoneInvoices(raw.feed, payload.deleted_invoice_prefixes);
+    result = { imported: timeResult.accepted + taskResult.accepted + invoiceResult.accepted, skipped: timeResult.skipped + taskResult.skipped + invoiceResult.skipped, new_count: 0, already_imported: 0, error_rows: [], unmatched_clients: [] };
+  } else {
+    result = feed === "time" ? importCsvTimeEntries(csv, { preview: false, raw_file_id: raw.id }) : importCsvFeed(csv, feed, { preview: false, raw_file_id: raw.id });
+  }
   approveRawFile(raw.id, actor);
   reattributeUntagged();
   const batch = db().prepare("SELECT id FROM import_batches WHERE raw_file_id = ? ORDER BY created_at DESC LIMIT 1").get(raw.id) as { id: string } | undefined;

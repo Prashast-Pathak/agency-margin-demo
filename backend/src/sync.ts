@@ -2,7 +2,8 @@ import { db, nowIso, localDate } from "./db.ts";
 import { getConnector } from "./connectors/index.ts";
 import { AuthRevokedError, withDeadline } from "./connectors/http.ts";
 import { getAccessToken, markDisconnected } from "./oauth.ts";
-import { upsertTimeEntries, upsertTasks, upsertInvoicesCosts, reattributeUntagged, tombstoneTimeWindow, tombstoneInvoices } from "./ingest.ts";
+import { reattributeUntagged } from "./ingest.ts";
+import { recordRawPayload, stageRawPayload } from "./staging.ts";
 import { raiseAlert } from "./alerts.ts";
 import { withLock } from "./jobs/lock.ts";
 import { log } from "./log.ts";
@@ -43,22 +44,19 @@ export async function syncProvider(provider: string, kind: SyncKind = "poll") {
         }
         return c.fetchSince(token, since);
       });
-      let n = 0, skipped = 0;
-      const add = (r: { accepted: number; skipped: number }) => { n += r.accepted; skipped += r.skipped; };
-      if (res.time?.length) add(upsertTimeEntries(res.time));
-      if (res.tasks?.length) add(upsertTasks(res.tasks));
-      if (res.invoices?.length) add(upsertInvoicesCosts(res.invoices));
-      let tombstoned = 0;
-      if (res.complete_time_from && res.time) {
-        try { tombstoned += tombstoneTimeWindow(provider, res.complete_time_from, res.time.map((t) => String(t.external_id))).tombstoned; }
-        catch (e) { await raiseAlert("tombstone_refused", String((e as Error).message)); } // keep the upserts; flag for a human
+      const payload = { time: res.time ?? [], tasks: res.tasks ?? [], invoices: res.invoices ?? [], deleted_invoice_prefixes: res.deleted_invoice_prefixes ?? [], complete_time_from: res.complete_time_from ?? null };
+      const total = payload.time.length + payload.tasks.length + payload.invoices.length;
+      const raw = recordRawPayload(payload, provider, `${provider}-${startedAt}.json`, "provider-sync");
+      if (!raw.duplicate) {
+        if (payload.time.length) stageRawPayload(raw.id, payload.time, "time", `${provider} time records require review before approval`);
+        if (payload.tasks.length) stageRawPayload(raw.id, payload.tasks, "tasks", `${provider} task records require review before approval`);
+        if (payload.invoices.length) stageRawPayload(raw.id, payload.invoices, "revenue", `${provider} revenue records require review before approval`);
       }
-      if (res.deleted_invoice_prefixes?.length) tombstoned += tombstoneInvoices(provider, res.deleted_invoice_prefixes);
-      reattributeUntagged();
+      const n = total; const skipped = 0; const tombstoned = 0;
       db().prepare("UPDATE sync_runs SET status = 'success', records = ?, last_synced_at = ?, error_message = ? WHERE id = ?")
         .run(n, startedAt, skipped ? `${skipped} malformed records skipped` : null, runId);
       if (skipped) await raiseAlert("sync_skipped_records", `${provider}: ${skipped} malformed records skipped`);
-      log.info("sync ok", { provider, kind, records: n, skipped, tombstoned, since });
+      log.info("sync staged", { provider, kind, records: n, skipped, tombstoned, since });
       return { provider, status: "success", records: n, skipped, tombstoned };
     } catch (e) {
       const msg = String((e as Error).message ?? e).slice(0, 500);
