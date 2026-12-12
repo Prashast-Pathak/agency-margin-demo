@@ -383,6 +383,7 @@ const MIGRATIONS: [number, string][] = [
          last_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
        );
        CREATE INDEX IF NOT EXISTS ix_sessions_expiry ON sessions(expires_at);`],
+  [13, `ALTER TABLE time_entries ADD COLUMN task_id INTEGER REFERENCES tasks(id);`],
 ];
 
 function migrate(d: DatabaseSync) {

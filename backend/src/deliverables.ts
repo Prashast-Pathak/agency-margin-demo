@@ -9,7 +9,9 @@ const isoDate = (value: unknown): string | null => {
 };
 
 function decorate(row: any) {
-  const used = Number((db().prepare("SELECT COALESCE(SUM(hours), 0) AS hours FROM time_entries WHERE client_id = ? AND deleted = 0 AND superseded = 0").get(row.client_id) as any).hours || 0);
+  const used = Number((db().prepare(`SELECT COALESCE(SUM(te.hours), 0) AS hours FROM time_entries te
+    JOIN tasks t ON t.id = te.task_id AND t.deliverable_id = ?
+    WHERE te.client_id = ? AND te.deleted = 0 AND te.superseded = 0`).get(row.id, row.client_id) as any).hours || 0);
   const scope = row.scope_hours == null ? null : Number(row.scope_hours);
   const remaining = scope == null ? null : Math.round((scope - used) * 100) / 100;
   const overdue = Boolean(row.due_date && row.status !== "done" && row.status !== "cancelled" && row.due_date < new Date().toISOString().slice(0, 10));

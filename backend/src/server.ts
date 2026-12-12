@@ -528,12 +528,26 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const raw = existingBatch?.raw_file_id
       ? { id: existingBatch.raw_file_id, sha256: fingerprint, duplicate: false, status: "staged" }
       : recordRawCsv(b.csv, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, actor);
-    const result = importCsvTimeEntries(b.csv, {
-      preview,
-      column_map: b.column_map,
-      client_map: b.client_map,
-      raw_file_id: raw.id,
-    });
+    let result: ReturnType<typeof importCsvTimeEntries>;
+    try {
+      result = importCsvTimeEntries(b.csv, {
+        preview,
+        column_map: b.column_map,
+        client_map: b.client_map,
+        raw_file_id: raw.id,
+      });
+    } catch (error) {
+      if (!preview) throw error;
+      const reason = `Structural drift: ${(error as Error).message}`;
+      const staged = raw.status === "received" ? stageRawCsv(raw.id, b.csv, reason) : { rows: 0, review_item_id: 0 };
+      const importId = randomUUID();
+      db().prepare(`INSERT INTO import_batches
+        (id, source_type, source_name, fingerprint, status, imported, skipped, new_count, already_imported, error_rows_json, unmatched_json, actor, raw_file_id)
+        VALUES (?, 'csv', ?, ?, 'previewed', 0, 0, 0, 0, ?, '[]', ?, ?)`).run(
+        importId, typeof b.source_name === "string" ? b.source_name.slice(0, 200) : null, fingerprint,
+        JSON.stringify([{ row: 1, reason }]), actor, raw.id);
+      return send(res, 200, { preview: true, held: true, structural_drift: true, import_id: importId, fingerprint, raw_file_id: raw.id, staged_rows: staged.rows, review_item_id: staged.review_item_id, error_rows: [{ row: 1, reason }], unmatched_clients: [], headers: parseCsvLine(b.csv.split(/\r?\n/)[0]) ?? [] });
+    }
     if (preview) {
       const staged = raw.status === "received" ? stageRawCsv(raw.id, b.csv) : { rows: 0, review_item_id: 0 };
       const importId = randomUUID();

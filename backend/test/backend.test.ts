@@ -102,11 +102,14 @@ test("deliverables: validates scope and exposes risk from linked client effort",
   setDb(blank);
   try {
     blank.prepare("INSERT INTO clients (id, name, monthly_retainer_usd, retainer_hours_cap) VALUES ('del-client','Delivery Client',10000,100)").run();
-    blank.prepare("INSERT INTO time_entries (client_id, source_system, external_id, hours, billable, hourly_cost_usd, logged_at) VALUES ('del-client','csv','del-time',12,1,50,'2026-12-01')").run();
     const item = createDeliverable({ client_id: "del-client", name: "Launch report", scope_hours: 10, due_date: "2020-01-01" }, "tester");
-    assert.equal(item.hours_used, 12);
-    assert.equal(item.hours_remaining, -2);
-    assert.equal(item.risk, "at_risk");
+    const task = blank.prepare("INSERT INTO tasks (client_id, name, source_system, external_id) VALUES ('del-client','Launch task','csv','del-task')").run();
+    blank.prepare("UPDATE tasks SET deliverable_id = ? WHERE id = ?").run(item.id, Number(task.lastInsertRowid));
+    blank.prepare("INSERT INTO time_entries (client_id, task_id, source_system, external_id, hours, billable, hourly_cost_usd, logged_at) VALUES ('del-client',?, 'csv','del-time',12,1,50,'2026-12-01')").run(Number(task.lastInsertRowid));
+    const linked = listDeliverables("del-client")[0];
+    assert.equal(linked.hours_used, 12);
+    assert.equal(linked.hours_remaining, -2);
+    assert.equal(linked.risk, "at_risk");
     const updated = updateDeliverable(item.id, { status: "done" }, "tester");
     assert.equal(updated.status, "done");
     assert.equal(listDeliverables("del-client").length, 1);
