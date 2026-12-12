@@ -223,12 +223,13 @@ test("watcher: validates a local folder and processes each stable file once", ()
   try {
     assert.throws(() => addWatchFolder("relative/path"), /absolute/);
     assert.equal(addWatchFolder(folder).path, folder);
-    const file = join(folder, "weekly.csv");
+    const file = join(folder, "weekly-time.csv");
     writeFileSync(file, "project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,u1,2,true,50,2026-12-01\n");
     assert.ok(enqueueFile(file));
     assert.deepEqual(runIntakeJobs(), { succeeded: 1, failed: 0 });
     assert.equal((blank.prepare("SELECT status FROM intake_jobs").get() as any).status, "succeeded");
     assert.equal((blank.prepare("SELECT status FROM raw_files").get() as any).status, "staged");
+    assert.equal((blank.prepare("SELECT source_profile_id FROM raw_files").get() as any).source_profile_id != null, true);
     assert.deepEqual(runIntakeJobs(), { succeeded: 0, failed: 0 });
   } finally {
     setDb(existing);

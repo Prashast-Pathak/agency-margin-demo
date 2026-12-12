@@ -4,8 +4,22 @@ import { db } from "./db.ts";
 import { recordRawCsv, stageRawCsv } from "./staging.ts";
 import { xlsxToCsv } from "./xlsx.ts";
 import { log } from "./log.ts";
+import { matchSourceProfile } from "./sourceProfiles.ts";
 
 const allowedPath = (path: string) => /\.(csv|xlsx)$/i.test(path);
+
+function sourceKindForFile(name: string): "time" | "revenue" | "tasks" | null {
+  const lower = name.toLowerCase();
+  if (/(time|hour|timesheet|utili[sz]ation)/.test(lower)) return "time";
+  if (/(revenue|invoice|billing|sales)/.test(lower)) return "revenue";
+  if (/(task|todo|ticket|worklog)/.test(lower)) return "tasks";
+  return null;
+}
+
+function headerCells(csv: string): string[] {
+  const firstLine = csv.replace(/\r\n?/g, "\n").split("\n").find((line) => line.trim().length > 0) ?? "";
+  return firstLine.split(",").map((cell) => cell.trim().replace(/^\"|\"$/g, "")).filter(Boolean);
+}
 
 export function enqueueFile(path: string): number | null {
   if (!existsSync(path) || !allowedPath(path)) return null;
@@ -45,7 +59,18 @@ export function runIntakeJobs(limit = 5): { succeeded: number; failed: number } 
       const csv = /\.xlsx$/i.test(job.path) ? xlsxToCsv(readFileSync(job.path)) : readFileSync(job.path, "utf8");
       if (csv.split(/\r?\n/).filter(Boolean).length > 2001) throw new Error("File exceeds the 2,000 row limit");
       const raw = recordRawCsv(csv, originalName, "folder-watcher");
-      if (!raw.duplicate) stageRawCsv(raw.id, csv, "Folder intake requires review before approval");
+      if (!raw.duplicate) {
+        const kind = originalName ? sourceKindForFile(originalName) : null;
+        const profile = kind ? matchSourceProfile(originalName, kind, headerCells(csv)) : null;
+        const reason = profile?.structuralDrift
+          ? "STRUCTURAL DRIFT: report headers changed. Previous approved data remains live."
+          : "Folder intake requires review before approval";
+        stageRawCsv(raw.id, csv, reason);
+        if (profile?.profile) {
+          d.prepare("UPDATE raw_files SET source_profile_id = ?, status = ? WHERE id = ?")
+            .run(profile.profile.id, profile.structuralDrift ? "held" : "staged", raw.id);
+        }
+      }
       d.prepare("UPDATE intake_jobs SET status = 'succeeded', raw_file_id = ?, finished_at = datetime('now'), next_run_at = NULL, locked_by = NULL, locked_until = NULL WHERE id = ?").run(raw.id, job.id);
       succeeded++;
     } catch (err) {
