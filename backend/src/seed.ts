@@ -154,20 +154,20 @@ tx(d, () => {
   d.prepare("DELETE FROM tasks WHERE source_system = 'clickup'").run();
   d.prepare("DELETE FROM invoices_costs WHERE source_system = 'quickbooks'").run();
 
-  const c = d.prepare(`INSERT INTO clients (id, name, monthly_retainer_usd, retainer_hours_cap, status, pod, contact_email, billing_model, overage_rate_usd, start_date, end_date)
-    VALUES (?,?,?,?, 'active', ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name=excluded.name, monthly_retainer_usd=excluded.monthly_retainer_usd,
+  const c = d.prepare(`INSERT INTO clients (id, name, monthly_retainer_usd, monthly_retainer_cents, retainer_hours_cap, status, pod, contact_email, billing_model, overage_rate_usd, overage_rate_cents, start_date, end_date)
+    VALUES (?,?,?,?,?,'active', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name=excluded.name, monthly_retainer_usd=excluded.monthly_retainer_usd, monthly_retainer_cents=excluded.monthly_retainer_cents,
     retainer_hours_cap=excluded.retainer_hours_cap, pod=excluded.pod, contact_email=excluded.contact_email,
-    billing_model=excluded.billing_model, overage_rate_usd=excluded.overage_rate_usd, start_date=excluded.start_date, end_date=excluded.end_date`);
+    billing_model=excluded.billing_model, overage_rate_usd=excluded.overage_rate_usd, overage_rate_cents=excluded.overage_rate_cents, start_date=excluded.start_date, end_date=excluded.end_date`);
   const mp = d.prepare("INSERT OR IGNORE INTO client_mappings (source_system, external_ref, client_id) VALUES (?,?,?)");
   for (const x of CLIENTS) {
-    c.run(x.id, x.name, x.retainer, x.cap, x.pod, x.email, x.billing_model, x.overage_rate, x.start_date, x.end_date);
+    c.run(x.id, x.name, x.retainer, Math.round(x.retainer * 100), x.cap, x.pod, x.email, x.billing_model, x.overage_rate, Math.round(x.overage_rate * 100), x.start_date, x.end_date);
     mp.run("harvest", `proj-${x.id}`, x.id);
     mp.run("clickup", `list:${x.id}`, x.id);
     mp.run("quickbooks", `customer:${x.id}`, x.id);
   }
-  const ur = d.prepare(`INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd) VALUES ('harvest', ?, ?)
-    ON CONFLICT (source_system, user_id) DO UPDATE SET hourly_cost_usd=excluded.hourly_cost_usd`);
-  for (const member of TEAM) ur.run(member.id, member.rate);
+  const ur = d.prepare(`INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd, hourly_cost_cents) VALUES ('harvest', ?, ?, ?)
+    ON CONFLICT (source_system, user_id) DO UPDATE SET hourly_cost_usd=excluded.hourly_cost_usd, hourly_cost_cents=excluded.hourly_cost_cents`);
+  for (const member of TEAM) ur.run(member.id, member.rate, Math.round(member.rate * 100));
 
   for (const p of ["harvest", "clickup", "quickbooks"])
     d.prepare(`INSERT INTO oauth_tokens (provider, access_token, status, expires_at) VALUES (?, 'plain:demo', 'Connected', datetime('now','+1 day'))

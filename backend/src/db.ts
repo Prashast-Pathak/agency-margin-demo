@@ -428,6 +428,17 @@ const MIGRATIONS: [number, string][] = [
        ALTER TABLE intake_jobs ADD COLUMN locked_by TEXT;
        ALTER TABLE intake_jobs ADD COLUMN locked_until TEXT;`],
   [17, `ALTER TABLE actions ADD COLUMN recovered_cents INTEGER NOT NULL DEFAULT 0;`],
+  [18, `ALTER TABLE clients ADD COLUMN monthly_retainer_cents INTEGER;
+       ALTER TABLE clients ADD COLUMN overage_rate_cents INTEGER;
+       ALTER TABLE time_entries ADD COLUMN hourly_cost_cents INTEGER;
+       ALTER TABLE invoices_costs ADD COLUMN revenue_cents INTEGER;
+       ALTER TABLE invoices_costs ADD COLUMN contractor_cost_cents INTEGER;
+       UPDATE clients SET monthly_retainer_cents = CAST(ROUND(monthly_retainer_usd * 100) AS INTEGER) WHERE monthly_retainer_cents IS NULL;
+       UPDATE clients SET overage_rate_cents = CAST(ROUND(overage_rate_usd * 100) AS INTEGER) WHERE overage_rate_usd IS NOT NULL AND overage_rate_cents IS NULL;
+       UPDATE time_entries SET hourly_cost_cents = CAST(ROUND(hourly_cost_usd * 100) AS INTEGER) WHERE hourly_cost_cents IS NULL;
+       UPDATE invoices_costs SET revenue_cents = CAST(ROUND(revenue_usd * 100) AS INTEGER), contractor_cost_cents = CAST(ROUND(contractor_cost_usd * 100) AS INTEGER) WHERE revenue_cents IS NULL OR contractor_cost_cents IS NULL;`],
+  [19, `ALTER TABLE user_cost_rates ADD COLUMN hourly_cost_cents INTEGER;
+       UPDATE user_cost_rates SET hourly_cost_cents = CAST(ROUND(hourly_cost_usd * 100) AS INTEGER) WHERE hourly_cost_cents IS NULL;`],
 ];
 
 function migrate(d: DatabaseSync) {

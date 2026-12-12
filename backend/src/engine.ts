@@ -241,12 +241,12 @@ export function runAggregation(period = currentPeriod()) {
       COALESCE(c.billing_model, 'retainer') AS billing_model,
       COALESCE(c.currency, 'USD') AS currency,
       c.start_date, c.end_date,
-      COALESCE(c.overage_rate_usd, ?) AS overage_rate,
+      COALESCE(c.overage_rate_cents, CAST(ROUND(COALESCE(c.overage_rate_usd, ?) * 100) AS INTEGER), CAST(? * 100 AS INTEGER)) / 100.0 AS overage_rate,
       COALESCE((SELECT SUM(hours) FROM time_entries t WHERE t.client_id = c.id AND t.deleted = 0 AND t.logged_at >= ? AND t.logged_at < ? AND t.logged_at <= ?), 0) AS hours,
-      COALESCE((SELECT SUM(hours * hourly_cost_usd) FROM time_entries t WHERE t.client_id = c.id AND t.deleted = 0 AND t.logged_at >= ? AND t.logged_at < ? AND t.logged_at <= ?), 0) AS labor,
-      COALESCE((SELECT SUM(contractor_cost_usd) FROM invoices_costs i WHERE i.client_id = c.id AND i.period_month = ? AND COALESCE(i.superseded, 0) = 0), 0) AS contractor
+      COALESCE((SELECT SUM(hours * COALESCE(hourly_cost_cents, ROUND(hourly_cost_usd * 100)) / 100.0) FROM time_entries t WHERE t.client_id = c.id AND t.deleted = 0 AND t.logged_at >= ? AND t.logged_at < ? AND t.logged_at <= ?), 0) AS labor,
+      COALESCE((SELECT SUM(contractor_cost_cents) / 100.0 FROM invoices_costs i WHERE i.client_id = c.id AND i.period_month = ? AND COALESCE(i.superseded, 0) = 0), 0) AS contractor
     FROM clients c WHERE c.status = 'active' ORDER BY c.name`)
-    .all(eff.default_overage_rate, start, end, asOfDate, start, end, asOfDate, period) as any[];
+    .all(eff.default_overage_rate, eff.default_overage_rate, start, end, asOfDate, start, end, asOfDate, period) as any[];
 
   const trailRows = d.prepare(`
     SELECT client_id,
@@ -261,8 +261,8 @@ export function runAggregation(period = currentPeriod()) {
   const clientPeopleStmt = d.prepare(`
     SELECT COALESCE(user_id, 'unassigned') AS user_id,
       ROUND(SUM(hours), 2) AS hours,
-      ROUND(COALESCE(SUM(hours * hourly_cost_usd) / NULLIF(SUM(hours), 0), 0), 2) AS hourly_cost_usd,
-      ROUND(SUM(hours * hourly_cost_usd), 2) AS cost_usd
+      ROUND(COALESCE(SUM(hours * COALESCE(hourly_cost_cents, ROUND(hourly_cost_usd * 100)) / 100.0) / NULLIF(SUM(hours), 0), 0), 2) AS hourly_cost_usd,
+      ROUND(SUM(hours * COALESCE(hourly_cost_cents, ROUND(hourly_cost_usd * 100)) / 100.0), 2) AS cost_usd
     FROM time_entries
     WHERE client_id = ? AND deleted = 0 AND logged_at >= ? AND logged_at < ? AND logged_at <= ?
     GROUP BY COALESCE(user_id, 'unassigned')
@@ -299,7 +299,7 @@ export function runAggregation(period = currentPeriod()) {
       ROUND(SUM(hours), 2) AS hours,
       ROUND(SUM(CASE WHEN billable = 1 THEN hours ELSE 0 END), 2) AS billable_hours,
       ROUND(COALESCE(SUM(hours * hourly_cost_usd) / NULLIF(SUM(hours), 0), 0), 2) AS hourly_cost_usd,
-      ROUND(SUM(hours * hourly_cost_usd), 2) AS cost_usd
+      ROUND(SUM(hours * COALESCE(hourly_cost_cents, ROUND(hourly_cost_usd * 100)) / 100.0), 2) AS cost_usd
     FROM time_entries
     WHERE deleted = 0 AND logged_at >= ? AND logged_at < ? AND logged_at <= ?
     GROUP BY COALESCE(user_id, 'unassigned')
@@ -327,7 +327,7 @@ export function runAggregation(period = currentPeriod()) {
 
   const seenUsers = new Set(byPerson.map((p) => p.user_id));
   const rateOnlyPeople = (d.prepare(`
-    SELECT user_id, ROUND(MAX(hourly_cost_usd), 2) AS hourly_cost_usd
+    SELECT user_id, ROUND(MAX(COALESCE(hourly_cost_cents, ROUND(hourly_cost_usd * 100))) / 100.0, 2) AS hourly_cost_usd
     FROM user_cost_rates
     WHERE user_id IS NOT NULL AND TRIM(user_id) != ''
     GROUP BY user_id

@@ -198,7 +198,8 @@ test("csv feeds: revenue and task files use the same validated promotion path", 
   const tasks = importCsvFeed("external_id,client_id,name,status,in_scope\ntask-1,feed-client,Launch,open,true", "tasks");
   assert.equal(revenue.imported, 1);
   assert.equal(tasks.imported, 1);
-  assert.equal((d.prepare("SELECT revenue_usd FROM invoices_costs WHERE external_id = 'inv-1'").get() as any).revenue_usd, 1250.5);
+  const invoice = d.prepare("SELECT revenue_usd, revenue_cents FROM invoices_costs WHERE external_id = 'inv-1'").get() as any;
+  assert.equal(invoice.revenue_usd, 1250.5); assert.equal(invoice.revenue_cents, 125050);
   assert.equal((d.prepare("SELECT name FROM tasks WHERE external_id = 'task-1'").get() as any).name, "Launch");
 });
 
@@ -287,7 +288,7 @@ test("ingest: upserts are idempotent and untagged entries are re-attributed", ()
   const row = { source_system: "harvest", external_id: "e1", project_id: "p1", user_id: "u", hours: 4, billable: true, hourly_cost_usd: 50, logged_at: new Date().toISOString().slice(0, 10) };
   upsertTimeEntries([row]); upsertTimeEntries([row]); assert.deepEqual(upsertTimeEntries([{ ...row, hours: 5 }]), { accepted: 1, skipped: 0 });
   const all = d.prepare("SELECT * FROM time_entries").all() as any[];
-  assert.equal(all.length, 1); assert.equal(all[0].hours, 5); assert.equal(all[0].client_id, null); assert.equal(all[0].is_tagged, 0);
+  assert.equal(all.length, 1); assert.equal(all[0].hours, 5); assert.equal(all[0].hourly_cost_cents, 5000); assert.equal(all[0].client_id, null); assert.equal(all[0].is_tagged, 0);
   let p = runAggregation().portfolio;
   assert.equal(p.data_completeness_pct, 0); assert.equal(p.untagged_entries, 1);
   d.prepare("INSERT INTO client_mappings VALUES ('harvest','p1','c1')").run();
@@ -297,9 +298,10 @@ test("ingest: upserts are idempotent and untagged entries are re-attributed", ()
 });
 
 test("ingest: fallback cost rate used when source has none", () => {
-  db().prepare("INSERT INTO user_cost_rates VALUES ('toggl','tu',60)").run();
+  db().prepare("INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd, hourly_cost_cents) VALUES ('toggl','tu',60,6000)").run();
   upsertTimeEntries([{ source_system: "toggl", external_id: "t1", project_id: null, user_id: "tu", hours: 1, billable: true, hourly_cost_usd: null, logged_at: "2026-01-01" }]);
-  assert.equal((db().prepare("SELECT hourly_cost_usd FROM time_entries WHERE external_id='t1'").get() as any).hourly_cost_usd, 60);
+  const rateRow = db().prepare("SELECT hourly_cost_usd, hourly_cost_cents FROM time_entries WHERE external_id='t1'").get() as any;
+  assert.equal(rateRow.hourly_cost_usd, 60); assert.equal(rateRow.hourly_cost_cents, 6000);
 });
 
 test("ingest: rejects impossible dates and malformed source names", () => {

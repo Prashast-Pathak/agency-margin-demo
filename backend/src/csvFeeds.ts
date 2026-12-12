@@ -42,12 +42,12 @@ export function importCsvFeed(csv: string, feed: Feed, opts: Options = {}): Resu
   const already = rows.filter((r) => existing.get(r.externalId)).length;
   if (!opts.preview) tx(d, () => {
     const stmt = feed === "revenue"
-      ? d.prepare(`INSERT INTO invoices_costs (client_id, revenue_usd, contractor_cost_usd, period_month, source_system, external_id, raw_file_id, superseded)
-          VALUES (?, ?, ?, ?, 'csv', ?, ?, 0) ON CONFLICT(source_system, external_id) DO UPDATE SET client_id=excluded.client_id, revenue_usd=excluded.revenue_usd, contractor_cost_usd=excluded.contractor_cost_usd, period_month=excluded.period_month, raw_file_id=excluded.raw_file_id, superseded=0, updated_at=datetime('now')`)
+      ? d.prepare(`INSERT INTO invoices_costs (client_id, revenue_usd, contractor_cost_usd, revenue_cents, contractor_cost_cents, period_month, source_system, external_id, raw_file_id, superseded)
+          VALUES (?, ?, ?, ?, ?, ?, 'csv', ?, ?, 0) ON CONFLICT(source_system, external_id) DO UPDATE SET client_id=excluded.client_id, revenue_usd=excluded.revenue_usd, contractor_cost_usd=excluded.contractor_cost_usd, revenue_cents=excluded.revenue_cents, contractor_cost_cents=excluded.contractor_cost_cents, period_month=excluded.period_month, raw_file_id=excluded.raw_file_id, superseded=0, updated_at=datetime('now')`)
       : d.prepare(`INSERT INTO tasks (client_id, name, status, in_scope, source_system, external_id, raw_file_id, superseded, deliverable_id)
           VALUES (?, ?, ?, ?, 'csv', ?, ?, 0, ?) ON CONFLICT(source_system, external_id) DO UPDATE SET client_id=excluded.client_id, name=excluded.name, status=excluded.status, in_scope=excluded.in_scope, raw_file_id=excluded.raw_file_id, superseded=0, deliverable_id=excluded.deliverable_id, updated_at=datetime('now')`);
     for (const row of rows) feed === "revenue"
-      ? stmt.run(row.values.client_id, row.values.revenue_usd, row.values.contractor_cost_usd, row.values.period_month, row.externalId, opts.raw_file_id ?? null)
+      ? stmt.run(row.values.client_id, row.values.revenue_usd, row.values.contractor_cost_usd, Math.round(Number(row.values.revenue_usd) * 100), Math.round(Number(row.values.contractor_cost_usd) * 100), row.values.period_month, row.externalId, opts.raw_file_id ?? null)
       : stmt.run(row.values.client_id, row.values.name, row.values.status, row.values.in_scope, row.externalId, opts.raw_file_id ?? null, row.values.deliverable_id ?? null);
   });
   return { imported: opts.preview ? 0 : rows.length, skipped, new_count: rows.length - already, already_imported: already, error_rows: errors, unmatched_clients: [...unmatched], headers };

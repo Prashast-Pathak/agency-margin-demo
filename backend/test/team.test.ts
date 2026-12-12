@@ -7,7 +7,7 @@ import { getDashboard } from "../src/dashboard.ts";
 test("team breakdown includes rate-only staff and actual calendar-week logged hours", () => {
   const db = openDb(":memory:");
   setDb(db);
-  db.exec(`INSERT INTO user_cost_rates VALUES ('csv','Rae (Designer)',50), ('harvest','Rae (Designer)',50);
+  db.exec(`INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd, hourly_cost_cents) VALUES ('csv','Rae (Designer)',50,5000), ('harvest','Rae (Designer)',50,5000);
     INSERT INTO time_entries (user_id, hours, billable, source_system, external_id, logged_at, deleted) VALUES
     ('Kai', 9, 1, 'csv', '1', '2025-07-31', 0),
     ('Kai', 2, 1, 'csv', '2', '2025-08-01', 0),

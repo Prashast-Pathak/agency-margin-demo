@@ -183,12 +183,12 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
   const mapStmt = d.prepare("INSERT OR REPLACE INTO client_mappings (source_system, external_ref, client_id) VALUES ('csv', ?, ?)");
   const aliasStmt = d.prepare("INSERT OR IGNORE INTO aliases (kind, raw_value, canonical_id, created_by) VALUES ('client', ?, ?, 'import')");
   const upsertStmt = d.prepare(`
-    INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd,
+    INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd, hourly_cost_cents,
                               source_system, external_id, logged_at, is_tagged, deleted, updated_at, raw_file_id, staging_row_id)
-    VALUES (?, ?, ?, ?, ?, ?, 'csv', ?, ?, ?, 0, datetime('now'), ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'csv', ?, ?, ?, 0, datetime('now'), ?, ?)
     ON CONFLICT (source_system, external_id) DO UPDATE SET
       client_id = excluded.client_id, project_id = excluded.project_id, user_id = excluded.user_id,
-      hours = excluded.hours, billable = excluded.billable, hourly_cost_usd = excluded.hourly_cost_usd,
+      hours = excluded.hours, billable = excluded.billable, hourly_cost_usd = excluded.hourly_cost_usd, hourly_cost_cents = excluded.hourly_cost_cents,
       logged_at = excluded.logged_at, is_tagged = excluded.is_tagged, deleted = 0,
       missing_since = NULL, raw_file_id = excluded.raw_file_id, staging_row_id = excluded.staging_row_id, superseded = 0, updated_at = datetime('now')`);
   const stagingRowStmt = opts.raw_file_id ? d.prepare("SELECT id FROM staging_rows WHERE raw_file_id = ? AND row_no = ?") : null;
@@ -309,7 +309,7 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
         const stagingRowId = stagingRowStmt ? (stagingRowStmt.get(opts.raw_file_id, rowNum) as { id: number } | undefined)?.id ?? null : null;
         const previous = existingEntryForHistory?.get(externalId) as Record<string, unknown> | undefined;
         if (previous) historyStmt!.run(String(previous.id), opts.raw_file_id, JSON.stringify(previous));
-        upsertStmt.run(clientId, projectId, userId, round2(hours), billable ? 1 : 0, round2(hourlyCost),
+        upsertStmt.run(clientId, projectId, userId, round2(hours), billable ? 1 : 0, round2(hourlyCost), Math.round(hourlyCost * 100),
           externalId, loggedAt, clientId ? 1 : 0, opts.raw_file_id ?? null, stagingRowId);
         imported++;
       }
@@ -736,9 +736,9 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     const retainer = b?.monthly_retainer_usd !== undefined ? Number(b.monthly_retainer_usd) : cur.monthly_retainer_usd;
     const cap = b?.retainer_hours_cap !== undefined ? Number(b.retainer_hours_cap) : cur.retainer_hours_cap;
     if (!Number.isFinite(retainer) || retainer < 0 || !Number.isFinite(cap) || cap < 0) throw new HttpErr(400, "Invalid retainer or hours cap");
-    d.prepare(`UPDATE clients SET billing_model = ?, currency = ?, overage_rate_usd = ?, start_date = ?, end_date = ?,
-      monthly_retainer_usd = ?, retainer_hours_cap = ? WHERE id = ?`)
-      .run(billingModel, currency, overageRate, startDate, endDate, retainer, cap, clientId);
+    d.prepare(`UPDATE clients SET billing_model = ?, currency = ?, overage_rate_usd = ?, overage_rate_cents = ?, start_date = ?, end_date = ?,
+      monthly_retainer_usd = ?, monthly_retainer_cents = ?, retainer_hours_cap = ? WHERE id = ?`)
+      .run(billingModel, currency, overageRate, overageRate == null ? null : Math.round(overageRate * 100), startDate, endDate, retainer, Math.round(retainer * 100), cap, clientId);
     const actor = typeof b?.actor === "string" && b.actor.trim() ? b.actor.trim().slice(0, 100) : "Founder";
     d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('client', ?, 'update_client', ?, ?)")
       .run(clientId, actor, JSON.stringify({ billing_model: billingModel, currency, overage_rate_usd: overageRate, start_date: startDate, end_date: endDate }));
@@ -749,7 +749,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     requireRole("owner", "finance", "delivery_lead", "viewer");
     const d = db();
     const eff = getEffectiveSettings();
-    const loaded_rates = d.prepare("SELECT source_system, user_id, hourly_cost_usd FROM user_cost_rates ORDER BY user_id, source_system").all();
+      const loaded_rates = d.prepare("SELECT source_system, user_id, hourly_cost_usd FROM user_cost_rates ORDER BY user_id, source_system").all();
     const p = period(u);
     const start = `${p}-01`;
     const [py, pm] = p.split("-").map(Number);
@@ -787,15 +787,15 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
         updates.default_overage_rate = v;
       }
       if (Array.isArray(b?.loaded_rates)) {
-        const upRate = d.prepare("INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd) VALUES (?, ?, ?) ON CONFLICT (source_system, user_id) DO UPDATE SET hourly_cost_usd = excluded.hourly_cost_usd");
-        const fillMissing = d.prepare("UPDATE time_entries SET hourly_cost_usd = ? WHERE user_id = ? AND hourly_cost_usd <= 0 AND deleted = 0");
+        const upRate = d.prepare("INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd, hourly_cost_cents) VALUES (?, ?, ?, ?) ON CONFLICT (source_system, user_id) DO UPDATE SET hourly_cost_usd = excluded.hourly_cost_usd, hourly_cost_cents = excluded.hourly_cost_cents");
+        const fillMissing = d.prepare("UPDATE time_entries SET hourly_cost_usd = ?, hourly_cost_cents = ? WHERE user_id = ? AND COALESCE(hourly_cost_cents, ROUND(hourly_cost_usd * 100)) <= 0 AND deleted = 0");
         for (const r of b.loaded_rates) {
           const uid = typeof r?.user_id === "string" ? r.user_id.trim() : "";
           const rate = Number(r?.hourly_cost_usd);
           const src = typeof r?.source_system === "string" && r.source_system.trim() ? r.source_system.trim() : "csv";
           if (!uid || !Number.isFinite(rate) || rate < 0 || rate > 100_000) throw new HttpErr(400, "Invalid loaded_rates entry");
-          upRate.run(src, uid, round2(rate));
-          fillMissing.run(round2(rate), uid);
+          upRate.run(src, uid, round2(rate), Math.round(rate * 100));
+          fillMissing.run(round2(rate), Math.round(rate * 100), uid);
         }
         updates.loaded_rates_count = b.loaded_rates.length;
       }

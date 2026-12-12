@@ -76,12 +76,12 @@ export function validTask(r: any): boolean {
 export function upsertTimeEntries(rows: TimeEntryIn[]): UpsertResult {
   const d = db();
   const stmt = d.prepare(`
-    INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd,
+    INSERT INTO time_entries (client_id, project_id, user_id, hours, billable, hourly_cost_usd, hourly_cost_cents,
                               source_system, external_id, logged_at, is_tagged, deleted, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT (source_system, external_id) DO UPDATE SET
       client_id = excluded.client_id, project_id = excluded.project_id, user_id = excluded.user_id,
-      hours = excluded.hours, billable = excluded.billable, hourly_cost_usd = excluded.hourly_cost_usd,
+      hours = excluded.hours, billable = excluded.billable, hourly_cost_usd = excluded.hourly_cost_usd, hourly_cost_cents = excluded.hourly_cost_cents,
       logged_at = excluded.logged_at, is_tagged = excluded.is_tagged, deleted = excluded.deleted,
       missing_since = NULL, updated_at = datetime('now')`);
   const rate = d.prepare("SELECT hourly_cost_usd FROM user_cost_rates WHERE source_system = ? AND user_id = ?");
@@ -94,8 +94,9 @@ export function upsertTimeEntries(rows: TimeEntryIn[]): UpsertResult {
         r.hourly_cost_usd = hit?.hourly_cost_usd ?? 0;
       }
       const clientId = resolveClient(r.source_system, r.project_id, r.external_client_ref);
+      const hourlyCost = round2(r.hourly_cost_usd || 0);
       stmt.run(clientId, r.project_id ?? null, r.user_id ?? null, round2(r.hours), r.billable ? 1 : 0,
-        round2(r.hourly_cost_usd || 0), r.source_system, String(r.external_id), r.logged_at.slice(0, 10),
+        hourlyCost, Math.round(hourlyCost * 100), r.source_system, String(r.external_id), r.logged_at.slice(0, 10),
         clientId ? 1 : 0, r.deleted ? 1 : 0);
       accepted++;
     }
@@ -106,18 +107,19 @@ export function upsertTimeEntries(rows: TimeEntryIn[]): UpsertResult {
 export function upsertInvoicesCosts(rows: InvoiceCostIn[]): UpsertResult {
   const d = db();
   const stmt = d.prepare(`
-    INSERT INTO invoices_costs (client_id, revenue_usd, contractor_cost_usd, period_month, source_system, external_id, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+    INSERT INTO invoices_costs (client_id, revenue_usd, contractor_cost_usd, revenue_cents, contractor_cost_cents, period_month, source_system, external_id, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT (source_system, external_id) DO UPDATE SET
       client_id = excluded.client_id, revenue_usd = excluded.revenue_usd,
-      contractor_cost_usd = excluded.contractor_cost_usd, period_month = excluded.period_month,
+      contractor_cost_usd = excluded.contractor_cost_usd, revenue_cents = excluded.revenue_cents, contractor_cost_cents = excluded.contractor_cost_cents, period_month = excluded.period_month,
       updated_at = datetime('now')`);
   return tx(d, () => {
     let accepted = 0, skipped = 0;
     for (const r of rows) {
       if (!validInvoice(r)) { skipped++; continue; }
-      stmt.run(resolveClient(r.source_system, r.external_client_ref), round2(r.revenue_usd || 0),
-        round2(r.contractor_cost_usd || 0), r.period_month, r.source_system, String(r.external_id));
+      const revenue = round2(r.revenue_usd || 0);
+      const contractor = round2(r.contractor_cost_usd || 0);
+      stmt.run(resolveClient(r.source_system, r.external_client_ref), revenue, contractor, Math.round(revenue * 100), Math.round(contractor * 100), r.period_month, r.source_system, String(r.external_id));
       accepted++;
     }
     return { accepted, skipped };
