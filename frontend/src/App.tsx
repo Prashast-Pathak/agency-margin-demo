@@ -160,22 +160,24 @@ export function App() {
   };
 
   // Derived KPI & Bento metrics
-  const totalRevenue =
-    data?.kpis?.monthly_retainer_revenue?.value_usd ??
-    clients.reduce((s, c) => s + (c.retainer || 0), 0);
+  const revenueKpi = data?.kpis?.monthly_retainer_revenue;
+  const marginKpi = data?.kpis?.net_delivery_margin;
+  const unbilledKpi = data?.kpis?.unbilled_scope_creep;
+  const utilizationKpi = data?.kpis?.team_utilization;
+  const totalRevenue = revenueKpi?.value_usd ?? 0;
   const overScopeClients = clients.filter((c) => c.status === 'Over-Scope');
   const overScopeRevenue = overScopeClients.reduce((s, c) => s + (c.retainer || 0), 0);
   const watchRevenue = clients
     .filter((c) => c.status === 'Watch')
     .reduce((s, c) => s + (c.retainer || 0), 0);
 
-  const projMarginPct = data?.kpis?.net_delivery_margin?.value_pct ?? 0;
-  const mtdProratedPct = data?.kpis?.net_delivery_margin?.mtd_prorated_margin_pct ?? projMarginPct;
-  const targetMarginPct = data?.kpis?.net_delivery_margin?.target_pct ?? 35;
+  const projMarginPct = marginKpi?.value_pct ?? 0;
+  const mtdProratedPct = marginKpi?.mtd_prorated_margin_pct ?? projMarginPct;
+  const targetMarginPct = marginKpi?.target_pct ?? 35;
   const marginDeltaPp = Math.round(projMarginPct - targetMarginPct);
   const marginDeltaLabel = `${marginDeltaPp >= 0 ? `+${marginDeltaPp}` : marginDeltaPp}pp vs ${targetMarginPct}% target`;
-  const loadedCostMtd = Math.round(data?.kpis?.net_delivery_margin?.loaded_cost_usd ?? 0);
-  const projEomCost = Math.round(data?.kpis?.net_delivery_margin?.projected_eom_cost_usd ?? 0);
+  const loadedCostMtd = Math.round(marginKpi?.loaded_cost_usd ?? 0);
+  const projEomCost = Math.round(marginKpi?.projected_eom_cost_usd ?? 0);
 
   const projUnbilledTotal = clients.reduce((s, c) => s + (c.projected_unbilled_usd ?? 0), 0);
   const currentUnbilled = clients.reduce((s, c) => s + (c.unbilled_overage_usd ?? 0), 0);
@@ -578,7 +580,8 @@ export function App() {
             label="Monthly Revenue"
             subTag={periodSubTag}
             subLabel={`${clients.length} active accounts`}
-            value={loading ? '—' : formatUSD(totalRevenue, hideMoney)}
+            value={loading ? '—' : revenueKpi?.state === 'unavailable' ? 'Unavailable' : formatUSD(totalRevenue, hideMoney)}
+            state={revenueKpi?.state}
             chart={{
               type: 'mix-bar',
               ariaLabel: 'Revenue mix breakdown',
@@ -631,7 +634,8 @@ export function App() {
             label="Projected EOM Margin"
             subTag={periodSubTag}
             subLabel={`Target ${targetMarginPct}%`}
-            value={loading ? '—' : `${projMarginPct}%`}
+            value={loading ? '—' : marginKpi?.state === 'unavailable' ? 'Unavailable' : `${projMarginPct}%`}
+            state={marginKpi?.state}
             chart={{
               type: 'target-progress',
               currentPct: projMarginPct,
@@ -656,7 +660,8 @@ export function App() {
             label="Projected Unbilled"
             subTag={periodSubTag}
             subLabel={`${overScopeClients.length} Over-Scope`}
-            value={loading ? '—' : `~${formatUSD(projUnbilledTotal, hideMoney)}`}
+            value={loading ? '—' : unbilledKpi?.state === 'unavailable' ? 'Unavailable' : `~${formatUSD(projUnbilledTotal, hideMoney)}`}
+            state={unbilledKpi?.state}
             chart={{
               type: 'mix-bar',
               ariaLabel: 'Projected unbilled share by client',
@@ -686,7 +691,8 @@ export function App() {
             label="Team Utilization"
             subTag={periodSubTag}
             subLabel={`Billable · ${teamMetrics.utilLabel}`}
-            value={loading ? '—' : `${teamMetrics.utilPct}%`}
+            value={loading ? '—' : utilizationKpi?.state === 'unavailable' ? 'Unavailable' : `${teamMetrics.utilPct}%`}
+            state={utilizationKpi?.state}
             chart={{
               type: 'line',
               accentTone: 'amber',

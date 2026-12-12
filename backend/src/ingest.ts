@@ -178,8 +178,8 @@ export function tombstoneTimeWindow(source: string, fromDate: string, presentIds
 /** Zero out invoice/bill rows deleted upstream. A prefix matches the exact id or its line items ("bill:9" -> "bill:9:*"). */
 export function tombstoneInvoices(source: string, prefixes: string[]): number {
   const d = db();
-  const st = d.prepare(`UPDATE invoices_costs SET revenue_usd = 0, contractor_cost_usd = 0, updated_at = datetime('now')
-    WHERE source_system = ? AND (external_id = ? OR substr(external_id, 1, length(?) + 1) = ? || ':')`);
+  const st = d.prepare(`UPDATE invoices_costs SET superseded = 1, updated_at = datetime('now')
+    WHERE source_system = ? AND COALESCE(superseded, 0) = 0 AND (external_id = ? OR substr(external_id, 1, length(?) + 1) = ? || ':')`);
   return tx(d, () => prefixes.reduce((n, p) => n + Number(st.run(source, p, p, p).changes), 0));
 }
 

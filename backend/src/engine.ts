@@ -244,7 +244,7 @@ export function runAggregation(period = currentPeriod()) {
       COALESCE(c.overage_rate_usd, ?) AS overage_rate,
       COALESCE((SELECT SUM(hours) FROM time_entries t WHERE t.client_id = c.id AND t.deleted = 0 AND t.logged_at >= ? AND t.logged_at < ? AND t.logged_at <= ?), 0) AS hours,
       COALESCE((SELECT SUM(hours * hourly_cost_usd) FROM time_entries t WHERE t.client_id = c.id AND t.deleted = 0 AND t.logged_at >= ? AND t.logged_at < ? AND t.logged_at <= ?), 0) AS labor,
-      COALESCE((SELECT SUM(contractor_cost_usd) FROM invoices_costs i WHERE i.client_id = c.id AND i.period_month = ?), 0) AS contractor
+      COALESCE((SELECT SUM(contractor_cost_usd) FROM invoices_costs i WHERE i.client_id = c.id AND i.period_month = ? AND COALESCE(i.superseded, 0) = 0), 0) AS contractor
     FROM clients c WHERE c.status = 'active' ORDER BY c.name`)
     .all(eff.default_overage_rate, start, end, asOfDate, start, end, asOfDate, period) as any[];
 

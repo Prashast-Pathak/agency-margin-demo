@@ -62,9 +62,10 @@ export function getDashboard(period = currentPeriod()) {
   );
   const hasApprovedData = Boolean(p) && (approvedTimeRows > 0 || approvedRevenueRows > 0 || workspace_mode === "demo");
   const stale = lastTrustedAt ? (Date.now() - Date.parse(lastTrustedAt.replace(" ", "T") + (lastTrustedAt.endsWith("Z") ? "" : "Z"))) > 3 * 86400000 : false;
+  const partial = Boolean(p && (Number(p.data_completeness_pct ?? 100) < 100 || Number(p.missing_cost_rates_count ?? 0) > 0));
   const kpiState = (value: number | null, missing_sources: string[], required: boolean): { value: number | null; state: "current" | "provisional" | "stale" | "unavailable"; missing_sources: string[]; last_trusted_at: string | null } => ({
     value: required && missing_sources.length ? null : value,
-    state: missing_sources.length ? "unavailable" : stale ? "stale" : "current",
+    state: missing_sources.length ? "unavailable" : partial ? "provisional" : stale ? "stale" : "current",
     missing_sources,
     last_trusted_at: lastTrustedAt,
   });

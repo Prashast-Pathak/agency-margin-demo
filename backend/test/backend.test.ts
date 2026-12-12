@@ -58,6 +58,44 @@ test("workspace: demo mode is explicit, never the fresh-db default", () => {
   }
 });
 
+test("workspace: partial approved data never presents missing revenue as zero", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    blank.prepare("INSERT INTO clients (id, name, monthly_retainer_usd, retainer_hours_cap) VALUES ('partial-client','Partial Client',5000,80)").run();
+    blank.prepare("INSERT INTO time_entries (client_id, source_system, external_id, hours, billable, hourly_cost_usd, logged_at) VALUES ('partial-client','csv','partial-time',4,1,50,'2026-12-01')").run();
+    runAggregation("2026-12");
+    const dashboard = getDashboard("2026-12");
+    assert.equal(dashboard.has_approved_data, true);
+    assert.equal(dashboard.kpis.monthly_retainer_revenue.value, null);
+    assert.equal(dashboard.kpis.monthly_retainer_revenue.state, "unavailable");
+    assert.deepEqual(dashboard.kpis.monthly_retainer_revenue.missing_sources, ["revenue"]);
+    assert.equal(dashboard.kpis.net_delivery_margin.value, null);
+    assert.equal(dashboard.kpis.net_delivery_margin.state, "unavailable");
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
+test("workspace: partial approved data is marked provisional when canonical rows are incomplete", () => {
+  const existing = db();
+  const blank = openDb(":memory:");
+  setDb(blank);
+  try {
+    blank.prepare("INSERT INTO clients (id, name, monthly_retainer_usd, retainer_hours_cap) VALUES ('provisional-client','Provisional Client',5000,80)").run();
+    blank.prepare("INSERT INTO time_entries (client_id, source_system, external_id, hours, billable, hourly_cost_usd, logged_at) VALUES ('provisional-client','csv','provisional-time',4,1,50,'2026-12-01')").run();
+    blank.prepare("INSERT INTO invoices_costs (client_id, revenue_usd, contractor_cost_usd, period_month, source_system, external_id) VALUES ('provisional-client',5000,0,'2026-12','csv','provisional-invoice')").run();
+    runAggregation("2026-12");
+    const dashboard = getDashboard("2026-12");
+    assert.equal(dashboard.kpis.net_delivery_margin.state, "provisional");
+  } finally {
+    setDb(existing);
+    blank.close();
+  }
+});
+
 test("onboarding: persists explicit setup decisions without inventing client data", () => {
   const existing = db();
   const blank = openDb(":memory:");

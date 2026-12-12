@@ -575,7 +575,7 @@ export function ReportPage({
   const [monthCloseActions, setMonthCloseActions] = useState<ActionItem[]>([]);
   const [recoveredCents, setRecoveredCents] = useState(0);
   useEffect(() => { fetchMonthClose().then((result) => { setMonthCloseActions(result.actions); setRecoveredCents(result.recovered_cents); }).catch(() => {}); }, [data.period_month]);
-  const totalRev = data.kpis.monthly_retainer_revenue.value_usd;
+  const totalRev = data.kpis.monthly_retainer_revenue.value_usd ?? 0;
   const projMargin = data.kpis.net_delivery_margin.value_pct;
   const mtdMargin = data.kpis.net_delivery_margin.mtd_prorated_margin_pct ?? projMargin;
   const targetMargin = data.kpis.net_delivery_margin.target_pct;

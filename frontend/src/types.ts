@@ -157,7 +157,7 @@ export interface DashboardData {
   } | null;
   kpis: {
     monthly_retainer_revenue: KpiHealth & {
-      value_usd: number;
+      value_usd: number | null;
       delta_pct_vs_prev?: number | null;
       active_clients: number;
       calc_breakdown?: {
@@ -189,7 +189,7 @@ export interface DashboardData {
       };
     };
     unbilled_scope_creep: KpiHealth & {
-      value_usd: number;
+      value_usd: number | null;
       projected_unbilled_usd: number;
       over_scope_count: number;
       overage_hours: number;
@@ -208,7 +208,7 @@ export interface DashboardData {
       };
     };
     team_utilization: KpiHealth & {
-      value_pct: number;
+      value_pct: number | null;
       billable_hours: number;
       available_hours: number;
       calc_breakdown?: {

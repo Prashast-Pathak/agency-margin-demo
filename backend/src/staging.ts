@@ -121,7 +121,7 @@ export function undoRawFile(rawFileId: string, actor: string) {
         previous.is_tagged, previous.deleted, previous.missing_since ?? null, previous.raw_file_id ?? null, previous.staging_row_id ?? null,
         previous.superseded ?? 0, previous.id);
     }
-    d.prepare("UPDATE invoices_costs SET superseded = 1, revenue_usd = 0, contractor_cost_usd = 0, updated_at = datetime('now') WHERE raw_file_id = ? AND superseded = 0").run(rawFileId);
+    d.prepare("UPDATE invoices_costs SET superseded = 1, updated_at = datetime('now') WHERE raw_file_id = ? AND superseded = 0").run(rawFileId);
     d.prepare("UPDATE tasks SET superseded = 1, updated_at = datetime('now') WHERE raw_file_id = ? AND superseded = 0").run(rawFileId);
     d.prepare("UPDATE raw_files SET status = 'superseded' WHERE id = ?").run(rawFileId);
     d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('raw_file', ?, 'undo_import', ?, '{}')").run(rawFileId, actor);
