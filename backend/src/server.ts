@@ -6,6 +6,7 @@ import { config, ROOT, startupConfigErrors } from "./config.ts";
 import { db, tx, currentPeriod } from "./db.ts";
 import { getDashboard } from "./dashboard.ts";
 import { getOnboarding, updateOnboarding } from "./onboarding.ts";
+import { csvRecords } from './csvRecords.ts';
 import { beginReconnect, completeReconnect } from "./oauth.ts";
 import { syncAll, syncProvider, closeAbandonedRuns } from "./sync.ts";
 import { getDataQuality } from "./quality.ts";
@@ -143,7 +144,7 @@ type CsvImportOpts = {
 };
 
 function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
-  const lines = csvText.replace(/\r\n?/g, "\n").split("\n").filter((l) => l.trim().length > 0);
+  const lines = csvRecords(csvText);
   if (!lines.length) throw new HttpErr(400, "csv is empty");
   const header = parseCsvLine(lines[0]);
   if (!header) throw new HttpErr(400, "Invalid CSV header");

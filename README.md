@@ -33,6 +33,8 @@ See [`backend/README.md`](backend/README.md) for API routes, connector setup, sc
 
 ## Current status
 
+CSV imports preserve quoted multiline records, commas, and escaped quotes through staging and parsing. Watched-file row limits count logical records rather than lines inside a quoted field. Undo restores integer-cent time-entry costs and does not overwrite rows now owned by another import.
+
 On the Deliverables page, open actions expose Owner and Due date fields. Save assignment persists both; clearing the date removes the deadline. Invalid calendar dates are rejected by the API.
 
 Setup saves only changed fields. Save and exit waits for a successful save, and unrelated setup updates leave existing billing terms and loaded rates alone. Salary and cost inputs in onboarding are restricted to owner/finance; delivery leads and viewers receive no team cost inputs through that endpoint or onboarding change-log details.

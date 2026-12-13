@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { config } from "./config.ts";
 import { db, tx } from "./db.ts";
 import { seal } from "./crypto.ts";
+import { csvRecords } from './csvRecords.ts';
 
 export type RawFileResult = { id: string; sha256: string; duplicate: boolean; status: string };
 
@@ -35,7 +36,7 @@ export function recordRawCsv(csv: string, originalName: string | null, actor: st
 
 export function stageRawCsv(rawFileId: string, csv: string, reviewReason = "CSV import requires review before approval"): { rows: number; review_item_id: number } {
   const d = db();
-  const lines = csv.replace(/\r\n?/g, "\n").split("\n").filter((line) => line.trim().length > 0);
+  const lines = csvRecords(csv);
   const rowIds: number[] = [];
   tx(d, () => {
     const insert = d.prepare(`INSERT OR IGNORE INTO staging_rows

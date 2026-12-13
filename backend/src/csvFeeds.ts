@@ -1,4 +1,5 @@
 import { db, tx } from "./db.ts";
+import { csvRecords } from './csvRecords.ts';
 
 type Feed = "revenue" | "tasks";
 type Options = { preview?: boolean; raw_file_id?: string; client_map?: Record<string, string> };
@@ -11,7 +12,7 @@ function line(text: string): string[] | null {
 }
 
 export function importCsvFeed(csv: string, feed: Feed, opts: Options = {}): Result {
-  const lines = csv.replace(/\r\n?/g, "\n").split("\n").filter((v) => v.trim());
+  const lines = csvRecords(csv);
   if (!lines.length) throw new Error("csv is empty");
   const headers = line(lines[0]); if (!headers) throw new Error("Invalid CSV header");
   const idx = new Map(headers.map((h, i) => [h.trim().toLowerCase(), i]));

@@ -4,6 +4,7 @@ import { db } from "./db.ts";
 import { recordRawCsv, stageRawCsv } from "./staging.ts";
 import { xlsxToCsv } from "./xlsx.ts";
 import { log } from "./log.ts";
+import { csvRecords } from './csvRecords.ts';
 import { matchSourceProfile } from "./sourceProfiles.ts";
 
 const allowedPath = (path: string) => /\.(csv|xlsx)$/i.test(path);
@@ -57,7 +58,7 @@ export function runIntakeJobs(limit = 5): { succeeded: number; failed: number } 
       }
       const originalName = job.path.split("/").pop() ?? null;
       const csv = /\.xlsx$/i.test(job.path) ? xlsxToCsv(readFileSync(job.path)) : readFileSync(job.path, "utf8");
-      if (csv.split(/\r?\n/).filter(Boolean).length > 2001) throw new Error("File exceeds the 2,000 row limit");
+      if (csvRecords(csv).length > 2001) throw new Error("File exceeds the 2,000 row limit");
       const raw = recordRawCsv(csv, originalName, "folder-watcher");
       if (!raw.duplicate) {
         const kind = originalName ? sourceKindForFile(originalName) : null;

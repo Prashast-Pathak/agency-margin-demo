@@ -255,6 +255,22 @@ test("csv feeds: revenue and task files use the same validated promotion path", 
   assert.equal((d.prepare("SELECT name FROM tasks WHERE external_id = 'task-1'").get() as any).name, "Launch");
 });
 
+test("CSV multiline task records stay intact through staging and promotion", () => {
+  const existingDb = db();
+  const isolated = openDb(':memory:'); setDb(isolated);
+  try {
+    isolated.prepare("INSERT INTO clients (id,name) VALUES ('csv-multiline','CSV Client')").run();
+    const csv = '\uFEFFexternal_id,client_id,name,status,in_scope\r\nml-1,csv-multiline,"Launch, phase one\r\nInclude ""QA""",open,true\r\n';
+    const raw = recordRawCsv(csv, 'multiline.csv', 'tester', 'tasks');
+    assert.equal(stageRawCsv(raw.id, csv).rows, 1);
+    const result = importCsvFeed(csv, 'tasks', { raw_file_id: raw.id });
+    assert.equal(result.imported, 1);
+    assert.equal(result.skipped, 0);
+    assert.equal((isolated.prepare('SELECT name FROM tasks').get() as any).name, 'Launch, phase one\r\nInclude "QA"');
+    assert.ok((isolated.prepare('SELECT original_json FROM staging_rows').get() as any).original_json.includes('phase one'));
+  } finally { setDb(existingDb); isolated.close(); }
+});
+
 test("xlsx intake: reads values without executing macros", () => {
   const local = (name: string, text: string) => { const body = deflateRawSync(Buffer.from(text)); const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(8, 8); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(Buffer.byteLength(text), 22); h.writeUInt16LE(Buffer.byteLength(name), 26); return Buffer.concat([h, Buffer.from(name), body]); };
   const xlsx = Buffer.concat([local("xl/sharedStrings.xml", "<sst><si><t>Client</t></si><si><t>Hours</t></si><si><t>Apex</t></si></sst>"), local("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4</v></c></row></sheetData></worksheet>')]);
