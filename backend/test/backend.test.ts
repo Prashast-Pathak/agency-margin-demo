@@ -190,10 +190,15 @@ test("staging: undo restores a canonical row replaced by a later approved file",
     const second = recordRawCsv("project_id,user_id,hours,billable,hourly_cost_usd,logged_at\np1,alex,7,true,75,2026-12-01\n", "second.csv", "tester");
     blank.prepare("INSERT INTO time_entries (source_system, external_id, hours, billable, hourly_cost_usd, logged_at, raw_file_id, deleted, superseded) VALUES ('csv','csv:stable',2,1,50,'2026-12-01',?,0,0)").run(first.id);
     blank.prepare("INSERT INTO canonical_history (entity_type, entity_id, raw_file_id, previous_json) VALUES ('time_entry','1',?,?)").run(second.id, JSON.stringify(blank.prepare("SELECT * FROM time_entries WHERE id = 1").get()));
+    blank.prepare('UPDATE time_entries SET hourly_cost_cents = 7500 WHERE id = 1').run();
     blank.prepare("UPDATE time_entries SET hours = 7, hourly_cost_usd = 75, raw_file_id = ?, superseded = 0 WHERE id = 1").run(second.id);
     undoRawFile(second.id, "tester");
     const row = blank.prepare("SELECT hours, hourly_cost_usd, raw_file_id, deleted, superseded FROM time_entries WHERE id = 1").get() as any;
     assert.deepEqual({ ...row }, { hours: 2, hourly_cost_usd: 50, raw_file_id: first.id, deleted: 0, superseded: 0 });
+    assert.equal((blank.prepare('SELECT hourly_cost_cents FROM time_entries WHERE id = 1').get() as any).hourly_cost_cents, 5000);
+    blank.prepare("UPDATE time_entries SET hours = 9, raw_file_id = ? WHERE id = 1").run(first.id);
+    undoRawFile(second.id, 'tester');
+    assert.equal((blank.prepare('SELECT hours FROM time_entries WHERE id = 1').get() as any).hours, 9);
   } finally {
     setDb(existing);
     blank.close();
