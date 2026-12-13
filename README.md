@@ -33,6 +33,8 @@ See [`backend/README.md`](backend/README.md) for API routes, connector setup, sc
 
 ## Current status
 
+Setup saves only changed fields. Save and exit waits for a successful save, and unrelated setup updates leave existing billing terms and loaded rates alone. Salary and cost inputs in onboarding are restricted to owner/finance; delivery leads and viewers receive no team cost inputs through that endpoint or onboarding change-log details.
+
 In Review Inbox, **Reject file** closes a pending review and preserves the original evidence. Rejected rows cannot enter reporting; submit a corrected file for a new review. Approved imports must use Undo instead. Rejection records the signed-in reviewer in the audit trail.
 
 The dashboard supports two explicit workspace modes:

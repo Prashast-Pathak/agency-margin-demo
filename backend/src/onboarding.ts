@@ -148,7 +148,7 @@ export function updateOnboarding(input: Record<string, unknown>, actor = "Founde
       if (!(key in input)) continue;
       const value = normalize(input[key]);
       up.run(`onboarding.${key}`, JSON.stringify(value));
-      changed[key] = value;
+      changed[key] = key === 'team_members' ? { count: (value as unknown[]).length } : value;
     }
     d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('onboarding', 'global', 'update_onboarding', ?, ?)")
       .run(actor, JSON.stringify(changed));
@@ -157,7 +157,7 @@ export function updateOnboarding(input: Record<string, unknown>, actor = "Founde
   // records. This does not create time, revenue, or KPI evidence.
   const saved = getOnboarding().values;
   tx(d, () => {
-    for (const client of saved.clients) {
+    for (const client of ('clients' in input ? saved.clients : [])) {
       const name = String(client.name ?? "").trim();
       if (!name) continue;
       const existing = d.prepare("SELECT id FROM clients WHERE name = ? AND status != 'churned' LIMIT 1").get(name) as { id?: string } | undefined;
@@ -174,7 +174,7 @@ export function updateOnboarding(input: Record<string, unknown>, actor = "Founde
           .run(id, name, fee, Math.round(fee * 100), cap, String(client.billing_model ?? "retainer"), overage, Math.round(overage * 100));
       }
     }
-    for (const member of saved.team_members) {
+    for (const member of ('team_members' in input ? saved.team_members : [])) {
       const name = String(member.name ?? "").trim();
       if (!name) continue;
       const userId = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
@@ -186,7 +186,7 @@ export function updateOnboarding(input: Record<string, unknown>, actor = "Founde
         ON CONFLICT (source_system, user_id) DO UPDATE SET hourly_cost_usd = excluded.hourly_cost_usd, hourly_cost_cents = excluded.hourly_cost_cents`)
         .run(userId, Math.round(hourly * 100) / 100, Math.round(hourly * 100));
     }
-    for (const item of saved.deliverables) {
+    for (const item of ('deliverables' in input ? saved.deliverables : [])) {
       const name = String(item.name ?? "").trim();
       const clientName = String(item.client_name ?? "").trim();
       const client = clientName ? d.prepare("SELECT id FROM clients WHERE name = ? AND status != 'churned' LIMIT 1").get(clientName) as { id?: string } | undefined : undefined;

@@ -444,7 +444,8 @@ function OnboardingWizard({
   const save = async (values: Partial<OnboardingState['values']>) => {
     setSaving(true); setError(null);
     try {
-      const next = await saveOnboarding(values);
+      const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(state.values[key as keyof typeof state.values])));
+      const next = await saveOnboarding(changes);
       setState(next); setDraft(next.values); onSaved?.();
       return next;
     } catch (err) {
@@ -456,7 +457,7 @@ function OnboardingWizard({
     if (saved && activeIndex < saved.steps.length - 1) setActiveIndex(activeIndex + 1);
   };
   const finishOrNext = async () => {
-    if (activeIndex === state.steps.length - 1) { await save(draft); onClose(); }
+    if (activeIndex === state.steps.length - 1) { if (await save(draft)) onClose(); }
     else await next();
   };
 
@@ -500,7 +501,7 @@ function OnboardingWizard({
           </button>
         </div>
         <div className="modal-body">
-          <div className="onboarding-layout"><div className="onboarding-step-list">{state.steps.map((s, i) => <button type="button" key={s.id} className={`onboarding-step ${i === activeIndex ? 'active' : ''}`} onClick={() => setActiveIndex(i)}><span className={`checklist-icon ${s.done ? 'done' : ''}`}>{s.done ? <CheckCircle2 size={17} /> : <Circle size={17} />}</span><span><strong>{i + 1}. {s.title}</strong>{s.optional && <em>Optional</em>}</span></button>)}</div><div className="onboarding-editor"><p className="eyebrow">Step {activeIndex + 1} of {state.total}</p><h2>{step.title}</h2><p className="onboarding-description">{step.description}</p>{renderEditor()}{error && <p className="form-error">{error}</p>}<div className="onboarding-footer"><button type="button" className="pill-btn" onClick={onClose}>Save and exit</button><button type="button" className="pill-btn primary" disabled={saving} onClick={finishOrNext}>{saving ? 'Saving…' : activeIndex === state.steps.length - 1 ? 'Finish setup' : 'Save & continue'} </button></div></div></div>
+          <div className="onboarding-layout"><div className="onboarding-step-list">{state.steps.map((s, i) => <button type="button" key={s.id} className={`onboarding-step ${i === activeIndex ? 'active' : ''}`} onClick={() => setActiveIndex(i)}><span className={`checklist-icon ${s.done ? 'done' : ''}`}>{s.done ? <CheckCircle2 size={17} /> : <Circle size={17} />}</span><span><strong>{i + 1}. {s.title}</strong>{s.optional && <em>Optional</em>}</span></button>)}</div><div className="onboarding-editor"><p className="eyebrow">Step {activeIndex + 1} of {state.total}</p><h2>{step.title}</h2><p className="onboarding-description">{step.description}</p>{renderEditor()}{error && <p className="form-error">{error}</p>}<div className="onboarding-footer"><button type="button" className="pill-btn" disabled={saving} onClick={async () => { if (await save(draft)) onClose(); }}>Save and exit</button><button type="button" className="pill-btn primary" disabled={saving} onClick={finishOrNext}>{saving ? 'Saving…' : activeIndex === state.steps.length - 1 ? 'Finish setup' : 'Save & continue'} </button></div></div></div>
         </div>
       </div>
     </div>

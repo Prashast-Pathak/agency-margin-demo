@@ -469,13 +469,19 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (m === "GET" && path === "/api/dashboard") return send(res, 200, getDashboard(period(u)));
 
-  if (m === "GET" && path === "/api/onboarding") return send(res, 200, getOnboarding());
+  const onboardingForRole = () => {
+    const state = getOnboarding();
+    if (auth.role === 'delivery_lead' || auth.role === 'viewer') state.values.team_members = [];
+    return state;
+  };
+  if (m === "GET" && path === "/api/onboarding") return send(res, 200, onboardingForRole());
   if (m === "POST" && path === "/api/onboarding") {
-    requireRole("owner", "delivery_lead");
+    requireRole("owner", "finance", "delivery_lead");
     const b = await readJson(req);
     if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpErr(400, "onboarding object required");
-    const actor = typeof (b as any).actor === "string" && (b as any).actor.trim() ? (b as any).actor.trim().slice(0, 100) : "Founder";
-    return send(res, 200, updateOnboarding(b as Record<string, unknown>, actor));
+    if ('team_members' in b) requireRole('owner', 'finance');
+    updateOnboarding(b as Record<string, unknown>, auth.username);
+    return send(res, 200, onboardingForRole());
   }
 
   if (m === "GET" && path === "/api/data-quality") return send(res, 200, getDataQuality(period(u)));
@@ -830,7 +836,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
   if (m === "GET" && path === "/api/changelog") {
     const rows = db().prepare("SELECT id, entity_type, entity_id, action, actor, reason, details_json, created_at FROM audit_log ORDER BY id DESC LIMIT 100").all().map((r: any) => ({
       ...r,
-      details: r.details_json ? JSON.parse(r.details_json) : null,
+      details_json: (auth.role === 'delivery_lead' || auth.role === 'viewer') && r.entity_type === 'onboarding' ? null : r.details_json,
+      details: (auth.role === 'delivery_lead' || auth.role === 'viewer') && r.entity_type === 'onboarding' ? null : r.details_json ? JSON.parse(r.details_json) : null,
     }));
     return send(res, 200, { entries: rows });
   }

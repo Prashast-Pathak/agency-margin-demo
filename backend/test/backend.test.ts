@@ -122,6 +122,9 @@ test("onboarding: persists explicit setup decisions without inventing client dat
     assert.equal(next.steps.find((s) => s.id === "deliverables")?.done, true);
     assert.equal(next.values.clients[0].name, "Known Client");
     assert.equal(next.values.source_answers.time, "Harvest");
+    blank.prepare("UPDATE clients SET monthly_retainer_usd = 7777, monthly_retainer_cents = 777700 WHERE name = 'Known Client'").run();
+    updateOnboarding({ owner_name: 'New owner' });
+    assert.equal((blank.prepare("SELECT monthly_retainer_cents FROM clients WHERE name = 'Known Client'").get() as any).monthly_retainer_cents, 777700);
     assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM clients").get() as any).n, 1);
     assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM deliverables").get() as any).n, 1);
     assert.equal((blank.prepare("SELECT COUNT(*) AS n FROM user_cost_rates").get() as any).n, 1);
@@ -314,6 +317,17 @@ test("api auth: viewer sessions can read but cannot mutate settings and must sen
     blank.prepare("INSERT INTO user_cost_rates (source_system, user_id, hourly_cost_usd) VALUES ('csv','private-person',123)").run();
     const settings = await (await fetch(`${url}/api/settings`, { headers: { cookie } })).json();
     assert.equal(settings.loaded_rates, undefined);
+    updateOnboarding({ team_members: [{ name: 'Private Person', salary: 120000, hourly_cost: 98 }] });
+    const onboarding = await (await fetch(`${url}/api/onboarding`, { headers: { cookie } })).json();
+    assert.deepEqual(onboarding.values.team_members, []);
+    createUser('delivery-test', 'correct horse battery staple', 'delivery_lead');
+    const delivery = login('delivery-test', 'correct horse battery staple')!;
+    const deliveryHeaders = { cookie: `mb_session=${delivery.token}`, 'x-csrf-token': delivery.csrf_token, 'content-type': 'application/json' };
+    assert.equal((await fetch(`${url}/api/onboarding`, { method: 'POST', headers: deliveryHeaders, body: JSON.stringify({ team_members: [] }) })).status, 403);
+    const saved = await fetch(`${url}/api/onboarding`, { method: 'POST', headers: deliveryHeaders, body: JSON.stringify({ agency_name: 'Allowed update' }) });
+    assert.equal(saved.status, 200);
+    assert.deepEqual((await saved.json()).values.team_members, []);
+    assert.equal(getOnboarding().values.team_members.length, 1);
     assert.equal((await fetch(`${url}/api/settings`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target_margin: 40 }) })).status, 403);
     assert.equal((await fetch(`${url}/api/settings`, { method: "POST", headers: { cookie, "x-csrf-token": session.csrf_token, "content-type": "application/json" }, body: JSON.stringify({ target_margin: 40 }) })).status, 403);
   } finally {
