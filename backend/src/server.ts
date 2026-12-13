@@ -330,7 +330,7 @@ function importCsvTimeEntries(csvText: string, opts: CsvImportOpts = {}) {
 }
 
 function importFingerprint(csv: string): string {
-  return createHash("sha256").update(csv.replace(/\r\n?/g, "\n"), "utf8").digest("hex");
+  return createHash("sha256").update(csv, "utf8").digest("hex");
 }
 
 function promoteRawFile(rawFileId: string, actor: string) {

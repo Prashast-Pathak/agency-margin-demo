@@ -14,7 +14,7 @@ export function recordRawPayload(payload: unknown, feed: string, originalName: s
 
 export function recordRawCsv(csv: string, originalName: string | null, actor: string, feed = "csv"): RawFileResult {
   const d = db();
-  const sha256 = createHash("sha256").update(csv.replace(/\r\n?/g, "\n"), "utf8").digest("hex");
+  const sha256 = createHash("sha256").update(csv, "utf8").digest("hex");
   const existing = d.prepare("SELECT id, status FROM raw_files WHERE sha256 = ?").get(sha256) as { id: string; status: string } | undefined;
   if (existing) {
     d.prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('raw_file', ?, 'duplicate_ignored', ?, ?)")

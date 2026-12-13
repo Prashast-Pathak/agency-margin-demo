@@ -33,6 +33,8 @@ See [`backend/README.md`](backend/README.md) for API routes, connector setup, sc
 
 ## Current status
 
+New CSV evidence hashes and preview fingerprints cover the exact received UTF-8 text, including line endings. Formatting changes require a new preview. Existing evidence and historical fingerprints remain untouched; a historical CRLF file may therefore be recorded again under its exact-text hash after upgrading.
+
 CSV imports preserve quoted multiline records, commas, and escaped quotes through staging and parsing. Watched-file row limits count logical records rather than lines inside a quoted field. Undo restores integer-cent time-entry costs and does not overwrite rows now owned by another import.
 
 On the Deliverables page, open actions expose Owner and Due date fields. Save assignment persists both; clearing the date removes the deadline. Invalid calendar dates are rejected by the API.

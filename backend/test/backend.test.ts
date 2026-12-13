@@ -157,6 +157,23 @@ test("staging: rejection preserves evidence, closes review, and refuses approved
   } finally { setDb(previous); isolated.close(); }
 });
 
+test("raw evidence fingerprints distinguish changed line endings and preserve exact text", async () => {
+  const { createHash } = await import('node:crypto');
+  const { readFileSync } = await import('node:fs');
+  const { unseal } = await import('../src/crypto.ts');
+  const previous = db(); const isolated = openDb(':memory:'); setDb(isolated);
+  try {
+    const csv = 'name,hours\r\nExact evidence,2\r\n';
+    const raw = recordRawCsv(csv, 'exact.csv', 'test');
+    assert.equal(raw.sha256, createHash('sha256').update(csv).digest('hex'));
+    const stored = isolated.prepare('SELECT stored_path FROM raw_files WHERE id = ?').get(raw.id) as any;
+    assert.equal(unseal(readFileSync(stored.stored_path, 'utf8')), csv);
+    const changed = recordRawCsv(csv.replace(/\r\n/g, '\n'), 'changed.csv', 'test');
+    assert.notEqual(changed.id, raw.id);
+    assert.equal(recordRawCsv(csv, 'copy.csv', 'test').duplicate, true);
+  } finally { setDb(previous); isolated.close(); }
+});
+
 test("staging: duplicate evidence is ignored, approval closes review, undo supersedes canonical rows", () => {
   const existing = db();
   const blank = openDb(":memory:");
