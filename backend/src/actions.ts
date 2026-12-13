@@ -4,6 +4,13 @@ import { db } from "./db.ts";
 export type ActionKind = "change_order" | "email" | "reassign" | "reduce_scope" | "absorb" | "snooze" | "resolve";
 const kinds = new Set<ActionKind>(["change_order", "email", "reassign", "reduce_scope", "absorb", "snooze", "resolve"]);
 
+function actionDate(value: unknown): string | null {
+  if (value == null || value === '') return null;
+  const date = String(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error('Invalid due_date');
+  return date;
+}
+
 export function listActions(status?: string) {
   const rows = status && ["open", "in_progress", "done", "snoozed"].includes(status)
     ? db().prepare("SELECT * FROM actions WHERE status = ? ORDER BY due_date IS NULL, due_date, created_at DESC").all(status)
@@ -19,7 +26,7 @@ export function createAction(input: Record<string, unknown>, actor = "Founder") 
   if (!subjectType || !subjectId) throw new Error("subject_type and subject_id are required");
   const id = randomUUID();
   const owner = input.owner == null ? null : String(input.owner).trim().slice(0, 120) || null;
-  const dueDate = input.due_date == null ? null : String(input.due_date).slice(0, 10) || null;
+  const dueDate = actionDate(input.due_date);
   const note = input.note == null ? null : String(input.note).trim().slice(0, 1000) || null;
   const include = input.include_in_close === true ? 1 : 0;
   const recovered = input.recovered_cents == null ? 0 : Number(input.recovered_cents);
@@ -38,11 +45,12 @@ export function updateAction(id: string, input: Record<string, unknown>, actor =
   if (!["open", "in_progress", "done", "snoozed"].includes(status)) throw new Error("Invalid action status");
   const owner = input.owner === undefined ? current.owner : (String(input.owner).trim().slice(0, 120) || null);
   const note = input.note === undefined ? current.note : (String(input.note).trim().slice(0, 1000) || null);
+  const dueDate = input.due_date === undefined ? current.due_date : actionDate(input.due_date);
   const include = input.include_in_close === undefined ? current.include_in_close : (input.include_in_close === true ? 1 : 0);
   const recovered = input.recovered_cents === undefined ? current.recovered_cents : Number(input.recovered_cents);
   if (!Number.isInteger(recovered) || recovered < 0) throw new Error("recovered_cents must be a non-negative integer");
-  db().prepare("UPDATE actions SET status = ?, owner = ?, note = ?, include_in_close = ?, recovered_cents = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(status, owner, note, include, recovered, id);
+  db().prepare("UPDATE actions SET status = ?, owner = ?, note = ?, include_in_close = ?, recovered_cents = ?, due_date = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(status, owner, note, include, recovered, dueDate, id);
   db().prepare("INSERT INTO audit_log (entity_type, entity_id, action, actor, details_json) VALUES ('action', ?, 'update', ?, ?)")
     .run(id, actor, JSON.stringify({ status }));
   return db().prepare("SELECT * FROM actions WHERE id = ?").get(id);

@@ -226,6 +226,11 @@ test("deliverables: validates scope and exposes risk from linked client effort",
 test("actions: open work is auditable and can be resolved", () => {
   const created = createAction({ subject_type: "deliverable", subject_id: "del-1", kind: "change_order", note: "Confirm scope", include_in_close: true, recovered_cents: 125000 }, "tester") as any;
   assert.equal(listActions("open").length, 1);
+  const assigned = updateAction(created.id, { owner: 'Elena', due_date: '2026-12-18' }) as any;
+  assert.equal(assigned.owner, 'Elena');
+  assert.equal(assigned.due_date, '2026-12-18');
+  assert.throws(() => updateAction(created.id, { due_date: '2026-02-30' }), /Invalid due_date/);
+  assert.equal((updateAction(created.id, { due_date: '' }) as any).due_date, null);
   const done = updateAction(created.id, { status: "done" }, "tester") as any;
   assert.equal(done.status, "done");
   assert.equal(done.recovered_cents, 125000);
